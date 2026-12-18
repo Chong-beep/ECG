@@ -1,0 +1,2559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>ECG Rhythm Trainer</title>
+<style>
+  :root{
+    --bg:#F4F0E8;
+    --panel:#FFFDF9;
+    --panel-2:#FBF6EF;
+    --line:#E7DFD2;
+    --line-2:#D9CEBD;
+    --txt:#2B2B2B;
+    --dim:#6B6357;
+    --accent:#12805C;
+    --accent-soft:#E4F2EC;
+    --danger:#B23A44;
+    --danger-soft:#FBEAEA;
+    --warn:#A5761F;
+    --paper:#FDFBF7;
+    --grid-small:#F6D5D5;
+    --grid-major:#E9B4B4;
+    --wave:#12463A;
+    --radius:16px;
+    --shadow:0 8px 22px rgba(126,106,84,.10);
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    padding:16px 14px calc(20px + env(safe-area-inset-bottom, 0px));
+    min-height:100%;
+    color:var(--txt);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size:15px;
+    background:radial-gradient(1200px 700px at 50% -12%, #FFFFFF 0%, #F8F4EC 52%, #F1ECE1 100%);
+    -webkit-font-smoothing:antialiased;
+    -webkit-tap-highlight-color:transparent;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .app{width:100%;max-width:1040px;margin:0 auto;}
+
+  /* ---------- HUD ---------- */
+  .hud{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin-bottom:12px;}
+  .stat{
+    flex:1 1 76px;min-width:76px;
+    background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;
+    padding:7px 11px;display:flex;flex-direction:column;gap:1px;
+    box-shadow:0 2px 5px rgba(126,106,84,.05);
+  }
+  .stat .k{font-size:10px;letter-spacing:.16em;color:var(--dim);font-weight:700;}
+  .stat .v{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.15;}
+  .stat .v.hot{color:#8F6512;}
+  .icon-btn{
+    flex:0 0 auto;align-self:stretch;
+    background:var(--panel);
+    border:1px solid var(--line);border-radius:12px;
+    color:var(--dim);font:inherit;font-size:11px;font-weight:700;letter-spacing:.1em;
+    padding:0 12px;cursor:pointer;transition:color .15s, border-color .15s, background .15s;
+  }
+  .icon-btn:hover{color:var(--txt);border-color:var(--line-2);}
+  .icon-btn.off{background:var(--danger-soft);border-color:#E7C6C6;color:var(--danger);}
+
+  /* ---------- Monitor ---------- */
+  .monitor{
+    position:relative;border-radius:16px;overflow:hidden;
+    border:1px solid var(--line-2);background:var(--paper);
+    height:clamp(200px, 30vw, 300px);
+    box-shadow:0 10px 26px rgba(126,106,84,.14);
+  }
+  #ecg{display:block;width:100%;height:100%;}
+  .monitor-top{
+    position:absolute;top:9px;left:11px;right:11px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .lead{
+    font-size:10px;font-weight:800;letter-spacing:.16em;color:#A33B33;
+    background:rgba(178,58,68,.07);border:1px solid rgba(178,58,68,.22);
+    padding:3px 8px;border-radius:7px;margin-right:auto;pointer-events:none;
+  }
+  .badge{
+    display:none;font-size:10px;font-weight:800;letter-spacing:.14em;color:#7E5A12;
+    background:#F7E6BE;border:1px solid #E8D199;
+    padding:3px 8px;border-radius:7px;pointer-events:none;
+  }
+  .badge.show{display:inline-block;}
+  .pill{
+    font:inherit;font-size:11.5px;font-weight:800;letter-spacing:.06em;
+    color:var(--txt);background:rgba(255,253,249,.94);
+    border:1px solid var(--line-2);border-radius:9px;padding:6px 12px;cursor:pointer;
+    transition:background .15s,border-color .15s,color .15s,transform .1s;
+  }
+  .pill:hover:not(:disabled){border-color:var(--accent);color:var(--accent);}
+  .pill:active:not(:disabled){transform:scale(.97);}
+  .pill:disabled{opacity:.45;cursor:default;}
+  .pill.on{border-color:var(--accent);color:#FFFFFF;background:var(--accent);}
+
+  /* ---------- Auscultation panel ---------- */
+  .ausc{
+    margin-top:10px;border-radius:14px;border:1px solid var(--line);
+    background:linear-gradient(180deg,#FFFDF9,#FBF6EF);
+    padding:11px 13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;
+    box-shadow:0 2px 6px rgba(126,106,84,.05);
+  }
+  .ausc-info{flex:1 1 210px;min-width:180px;}
+  .ausc-title{font-size:10px;letter-spacing:.15em;color:var(--dim);font-weight:800;}
+  .ausc-name{font-size:14px;font-weight:800;margin-top:2px;}
+  .ausc-site{font-size:11.5px;color:#6E6A62;margin-top:2px;line-height:1.35;}
+  .ausc-vis{flex:1 1 260px;min-width:180px;}
+  #env{display:block;width:100%;height:52px;border-radius:8px;background:#FFFDF9;border:1px solid var(--line);}
+  .ausc-ctl{display:flex;align-items:center;gap:9px;margin-top:7px;flex-wrap:wrap;}
+  .vol-label{font-size:10px;letter-spacing:.12em;color:var(--dim);font-weight:800;}
+  input[type=range]{width:110px;accent-color:#12805C;cursor:pointer;}
+  .hint{font-size:10.5px;color:#6B6357;line-height:1.3;}
+
+  /* ---------- Sound library ---------- */
+  .lib{margin-top:10px;border-radius:14px;border:1px solid var(--line);background:var(--panel);padding:0 13px;box-shadow:0 2px 6px rgba(126,106,84,.05);}
+  .lib-h{
+    display:flex;align-items:center;gap:9px;width:100%;padding:10px 0;
+    background:none;border:0;color:var(--txt);font:inherit;cursor:pointer;text-align:left;
+  }
+  .lib-t{font-size:10px;letter-spacing:.15em;color:var(--dim);font-weight:800;}
+  .lib-s{font-size:11px;color:#6B6357;}
+  .lib-c{margin-left:auto;font-size:15px;font-weight:800;color:var(--accent);}
+  .lib-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:0 0 12px;}
+  .lib-grid.hidden{display:none;}
+  .lib-btn{
+    display:flex;flex-direction:column;gap:2px;text-align:left;
+    padding:7px 9px;border-radius:9px;border:1px solid var(--line);background:var(--panel-2);
+    color:var(--txt);font:inherit;cursor:pointer;
+  }
+  .lib-btn:hover{border-color:var(--accent);}
+  .lib-btn.on{border-color:var(--accent);background:var(--accent-soft);}
+  .lib-btn .lb-id{font-size:9.5px;letter-spacing:.1em;color:#6F6759;font-weight:800;text-transform:uppercase;}
+  .lib-btn .lb-tx{font-size:11px;line-height:1.28;color:#4A4640;}
+  @media (max-width:620px){ .lib-grid{grid-template-columns:1fr;} }
+
+  /* ---------- Question / options ---------- */
+  .qhead{display:flex;align-items:baseline;gap:10px;margin:16px 2px 0;flex-wrap:wrap;}
+  .qhead .qt{font-size:13px;font-weight:700;letter-spacing:.06em;color:var(--dim);}
+  .qhead .qn{font-size:12.5px;font-weight:800;color:var(--accent);margin-left:auto;}
+  .options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;}
+  .opt{
+    position:relative;text-align:left;width:100%;
+    padding:14px 14px 14px 48px;
+    border-radius:14px;border:1px solid var(--line);background:var(--panel);
+    color:var(--txt);font:inherit;font-size:14.5px;font-weight:650;
+    cursor:pointer;line-height:1.3;
+    box-shadow:0 2px 6px rgba(126,106,84,.05);
+    transition:transform .12s ease, border-color .15s ease, background .15s ease;
+  }
+  .opt .key{
+    position:absolute;left:12px;top:50%;transform:translateY(-50%);
+    width:25px;height:25px;border-radius:8px;background:#F0EBE1;
+    color:#6B6660;font-size:12px;font-weight:800;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .opt:hover:not(:disabled){border-color:var(--accent);transform:translateY(-2px);}
+  .opt:disabled{cursor:default;}
+  .opt.correct{border-color:#1E9A6E;background:#E9F5EF;}
+  .opt.correct .key{background:#17845C;color:#FFFFFF;}
+  .opt.wrong{border-color:#C4575F;background:#FBECEC;}
+  .opt.wrong .key{background:#B44A52;color:#FFFFFF;}
+  .opt.dimmed{opacity:.55;}
+
+  /* ---------- Feedback card ---------- */
+  .feedback{
+    display:none;margin-top:12px;border-radius:14px;padding:15px 17px 17px;
+    border:1px solid var(--line);background:linear-gradient(180deg,#FFFDF9,#FCF8F1);
+    box-shadow:var(--shadow);
+  }
+  .feedback.show{display:block;animation:pop .22s ease both;}
+  @keyframes pop{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+  .fb-head{font-size:12px;font-weight:900;letter-spacing:.14em;margin-bottom:4px;}
+  .fb-head.good{color:#12795A;}
+  .fb-head.bad{color:#B23A44;}
+  .fb-head.miss{color:#8F6512;}
+  .fb-title{font-size:18px;font-weight:800;line-height:1.25;color:var(--txt);}
+  .fb-title .abbr{font-size:12px;font-weight:800;color:var(--dim);margin-left:6px;letter-spacing:.06em;}
+  .fb-def{font-size:13.5px;line-height:1.6;color:#4A4640;margin-top:7px;}
+  .fb-sec{margin-top:13px;}
+  .fb-sec-k{
+    font-size:10px;letter-spacing:.14em;color:var(--dim);font-weight:800;
+    text-transform:uppercase;margin-bottom:5px;
+  }
+  .fb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+  .fb-cell{
+    background:#FBF7F0;border:1px solid var(--line);border-radius:10px;padding:8px 10px;
+  }
+  .fb-cell .fk{font-size:9.5px;letter-spacing:.12em;color:#6F6759;font-weight:800;text-transform:uppercase;}
+  .fb-cell .fv{font-size:13px;line-height:1.45;margin-top:2px;color:#3A3733;}
+  .fb-list{margin:0;padding-left:17px;font-size:13px;line-height:1.65;color:#4A4640;}
+  .fb-list li{margin-bottom:3px;}
+  .fb-fast{
+    margin-top:12px;border-left:3px solid var(--accent);padding:8px 12px;
+    background:#EAF5EF;border-radius:0 10px 10px 0;
+    font-size:13px;line-height:1.55;color:#2C4A40;
+  }
+  .fb-fast b{color:#0F6B4E;}
+  .fb-murmur{
+    margin-top:12px;background:#F7F2E9;border:1px solid var(--line);border-radius:10px;
+    padding:9px 12px;font-size:12.5px;line-height:1.5;color:#4A4640;
+  }
+  .fb-murmur b{color:#1B5E52;}
+  .cmp-wrap{overflow-x:auto;margin-top:11px;}
+  table.cmp{width:100%;border-collapse:collapse;font-size:12.5px;}
+  table.cmp th,table.cmp td{
+    border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top;
+  }
+  table.cmp th{
+    background:#F4EFE6;color:#6B6357;font-size:10px;letter-spacing:.12em;
+    text-transform:uppercase;font-weight:800;
+  }
+  table.cmp td{color:#3A3733;}
+  table.cmp td.correct-col{color:#12795A;}
+  table.cmp td.wrong-col{color:#A63A42;}
+  .next-btn{
+    width:100%;margin-top:15px;padding:12px;border:none;border-radius:12px;
+    background:linear-gradient(180deg,#167F59,#0F6B4E);color:#FFFFFF;
+    font:inherit;font-weight:900;font-size:14px;letter-spacing:.03em;cursor:pointer;
+  }
+  .next-btn:hover{filter:brightness(1.05);}
+
+  /* ---------- Shortcut panel ---------- */
+  .keys{
+    margin-top:14px;border-radius:14px;border:1px solid var(--line);
+    background:#FBF7F0;padding:11px 14px;
+    display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;
+  }
+  .keys .kk{font-size:10px;letter-spacing:.14em;color:#6F6759;font-weight:800;margin-right:2px;}
+  .kchip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#6E6A62;}
+  .kchip b{
+    background:#F0EBE1;border:1px solid var(--line-2);border-radius:6px;
+    padding:1px 6px;font-size:10.5px;color:#4A4640;font-weight:800;
+  }
+
+  /* ---------- Overlay ---------- */
+  .overlay{
+    position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
+    padding:20px;background:rgba(64,58,50,.30);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  }
+  .overlay.hidden{display:none;}
+  .card{
+    width:min(600px,100%);max-height:calc(100vh - 40px);overflow:auto;
+    background:linear-gradient(180deg,#FFFFFF,#FCF8F1);
+    border:1px solid var(--line);border-radius:20px;padding:26px 24px;
+    box-shadow:0 24px 60px rgba(90,80,70,.22);
+    animation:pop .25s ease both;
+  }
+  .card h1{margin:0 0 6px;font-size:24px;letter-spacing:-.01em;color:var(--txt);}
+  .card .sub{margin:0 0 16px;color:#6E6A62;font-size:13.5px;line-height:1.55;}
+  .rules{margin:0;padding-left:18px;color:#4A4640;font-size:13.5px;line-height:1.75;}
+  .rules b{color:var(--accent);font-weight:800;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+  .cell{background:#FBF7F0;border:1px solid var(--line);border-radius:12px;padding:11px 13px;}
+  .cell .ck{font-size:10px;letter-spacing:.14em;color:var(--dim);font-weight:800;}
+  .cell .cv{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--txt);}
+  .rank{
+    margin-top:12px;padding:13px 15px;border-radius:12px;
+    background:#EAF5EF;border:1px solid #CBE6D9;
+  }
+  .rank .rk{font-size:10.5px;letter-spacing:.16em;color:#12795A;font-weight:800;}
+  .rank .rv{font-size:19px;font-weight:900;color:#0F6B4E;margin-top:2px;}
+  .rank .rn{font-size:12.5px;color:#4C5A54;margin-top:4px;line-height:1.5;}
+  .mastery{margin-top:14px;}
+  .m-row{display:flex;align-items:center;gap:9px;margin-bottom:6px;font-size:12px;}
+  .m-name{flex:0 0 41%;color:#4A4640;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .m-bar{flex:1 1 auto;height:7px;border-radius:4px;background:#EDE7DC;overflow:hidden;}
+  .m-fill{height:100%;background:linear-gradient(90deg,#28A07C,#12795A);border-radius:4px;}
+  .m-num{flex:0 0 62px;text-align:right;color:var(--dim);font-variant-numeric:tabular-nums;}
+  .primary{
+    width:100%;margin-top:18px;padding:14px;border:none;border-radius:12px;
+    background:linear-gradient(180deg,#167F59,#0F6B4E);color:#FFFFFF;
+    font:inherit;font-weight:900;font-size:15px;letter-spacing:.03em;cursor:pointer;
+  }
+  .primary:hover{filter:brightness(1.05);}
+  .ghost{
+    width:100%;margin-top:9px;padding:12px;border-radius:12px;
+    background:#FBF7F0;border:1px solid var(--line-2);color:#4A4640;
+    font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;
+  }
+  .ghost:hover{border-color:var(--accent);color:var(--accent);}
+
+  @media (max-width:700px){
+    .options{grid-template-columns:1fr;}
+    .monitor{height:clamp(180px, 40vw, 240px);}
+    .opt{padding:13px 13px 13px 46px;font-size:14px;}
+    .card{padding:22px 18px;}
+    .card h1{font-size:21px;}
+    .fb-grid{grid-template-columns:1fr;}
+    .m-name{flex:0 0 46%;}
+  }
+
+  /* ---------- always visible control bar ---------- */
+  .ctl-bar{
+    position:sticky;top:0;z-index:60;display:flex;flex-wrap:wrap;align-items:center;
+    justify-content:space-between;gap:8px;padding:8px 12px;
+    background:rgba(255,253,249,.95);border-bottom:1px solid var(--line-2);
+    box-shadow:0 4px 14px rgba(126,106,84,.08);
+  }
+  .ctl-left{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0;}
+  .ctl-btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    min-height:44px;min-width:44px;padding:9px 14px;border-radius:12px;
+    border:1px solid var(--line-2);background:var(--panel);color:var(--txt);
+    font:inherit;font-size:14px;font-weight:600;line-height:1;cursor:pointer;
+    touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+    transition:background .15s,border-color .15s,color .15s;
+  }
+  .ctl-btn:active{transform:translateY(1px);}
+  .ctl-btn .ctl-ico{width:18px;height:18px;flex:0 0 18px;fill:currentColor;}
+  .ctl-btn.is-on{background:var(--accent-soft);border-color:#BFDDD1;color:var(--accent);}
+  .ctl-btn.is-off{background:var(--danger-soft);border-color:#E7C6C6;color:var(--danger);}
+  .ctl-btn.is-frozen{background:#FFF3D6;border-color:#E8D29A;color:var(--warn);}
+  .ctl-btn.is-muted{opacity:.6;}
+  .ctl-right{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 190px;text-align:right;}
+  .ctl-live{font-size:13px;font-weight:700;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .ctl-type{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .start-list{margin:0 auto 14px;padding-left:20px;max-width:38em;text-align:left;font-size:14px;line-height:1.65;color:var(--txt);}
+  .start-list li{margin:0 0 7px;}
+  .start-list b{color:var(--accent);}
+  .start-note{max-width:34em;margin:0 auto 12px;font-size:13.5px;line-height:1.55;color:var(--dim);}
+  .primary.big{font-size:17px;letter-spacing:.07em;padding:16px 30px;min-height:56px;}
+  .ausc-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+  .ausc-tags .tag{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;padding:4px 9px;border-radius:999px;background:var(--accent-soft);border:1px solid #BFDDD1;color:var(--accent);}
+  .ausc-tags .tag.name{background:var(--panel-2);border-color:var(--line-2);color:var(--txt);text-transform:none;letter-spacing:0;font-size:12.5px;}
+  /* ---------- answer card: auscultation block ---------- */
+  .fb-ausc{margin-top:10px;}
+  .ac-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;}
+  .ac-name{font-size:15px;font-weight:700;color:var(--txt);}
+  .ac-tag{font-size:11.5px;letter-spacing:.05em;text-transform:uppercase;padding:4px 9px;border-radius:999px;background:var(--accent-soft);border:1px solid #BFDDD1;color:var(--accent);}
+  .ac-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  .ac-row{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:9px 11px;min-width:0;}
+  .ac-k{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--dim);margin-bottom:4px;}
+  .ac-v{font-size:13.5px;line-height:1.5;color:var(--txt);overflow-wrap:anywhere;word-wrap:break-word;}
+  .ac-note{margin-top:8px;font-size:13px;line-height:1.55;color:var(--dim);}
+  /* ---------- desktop / phone responsiveness ---------- */
+  html{max-width:100%;}
+  body{max-width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;}
+  canvas{max-width:100%;height:auto;}
+  button,.opt,.ctl-btn{touch-action:manipulation;}
+  @media (max-width:900px){
+    .ac-grid{grid-template-columns:1fr;}
+  }
+  @media (max-width:480px){
+    .ctl-bar{padding:7px 9px;gap:6px;}
+    .ctl-left{flex:1 1 100%;}
+    .ctl-btn{flex:1 1 0;padding:9px 8px;font-size:13px;}
+    .ctl-right{text-align:left;flex:1 1 100%;}
+    .ctl-live{white-space:normal;}
+    .hud{display:flex;flex-wrap:wrap;gap:8px;}
+    .ac-grid{grid-template-columns:1fr;}
+    .opt{min-height:56px;font-size:16px;padding:14px 12px;}
+    .fb-grid{grid-template-columns:1fr;}
+    .cmp-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+    .ausc-tags .tag{font-size:11px;}
+  }
+</style>
+</head>
+<body>
+<div class="ctl-bar" role="group" aria-label="Sound and view controls">
+  <div class="ctl-left">
+    <button class="ctl-btn" id="mute" type="button" aria-pressed="false"><svg class="ctl-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h3l4-4v14l-4-4H4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span class="ctl-lb">Sound On</span></button>
+    <button class="ctl-btn" id="freeze" type="button"><svg class="ctl-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span class="ctl-lb">Freeze</span></button>
+    <button class="ctl-btn" id="auscBtn" type="button"><svg class="ctl-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span class="ctl-lb">Replay</span></button>
+  </div>
+  <div class="ctl-right">
+    <span class="ctl-live" id="auscNowName">Waiting for the first case</span>
+    <span class="ctl-type" id="auscNowType">Auscultation</span>
+  </div>
+</div>
+
+<div class="app">
+
+  <!-- HUD -->
+  <div class="hud">
+    <div class="stat"><span class="k">SCORE</span><span class="v" id="score">0</span></div>
+    <div class="stat"><span class="k">STREAK</span><span class="v" id="streak">0</span></div>
+    <div class="stat"><span class="k">ANSWERED</span><span class="v" id="answered">0</span></div>
+    <div class="stat"><span class="k">ACCURACY</span><span class="v" id="accuracy">--</span></div>
+    <div class="stat"><span class="k">BEST</span><span class="v" id="best">0</span></div>
+    <button class="icon-btn" id="endBtn" type="button">END SESSION</button>
+  </div>
+
+  <!-- Monitor -->
+  <div class="monitor" id="monitor">
+    <canvas id="ecg"></canvas>
+    <div class="monitor-top">
+      <span class="lead">LEAD II &middot; 25 mm/s</span>
+      <span class="badge" id="frozenBadge">FROZEN</span>
+      </div>
+  </div>
+
+  <!-- Auscultation -->
+  <div class="ausc">
+    <div class="ausc-info">
+      <div class="ausc-title">AUSCULTATION</div>
+      <div class="ausc-name" id="auscName">Listening: not started</div>
+      <div class="ausc-site" id="auscSite">Press Auscultate (H) to hear this case.</div>
+      <div class="ausc-tags" id="auscTags"></div>
+    </div>
+    <div class="ausc-vis">
+      <canvas id="env"></canvas>
+      <div class="ausc-ctl">
+        <span class="vol-label">VOLUME</span>
+        <input type="range" id="vol" min="0" max="100" step="1" value="90" aria-label="Master volume">
+        <span class="hint">Audio starts after your click (browser autoplay policy). Loops until stopped.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sound library -->
+  <div class="lib">
+    <button class="lib-h" id="libToggle" type="button">
+      <span class="lib-t">SOUND LIBRARY</span>
+      <span class="lib-s">compare every synthesised heart sound</span>
+      <span class="lib-c" id="libCaret">+</span>
+    </button>
+    <div class="lib-grid hidden" id="libGrid"></div>
+  </div>
+
+  <!-- Question -->
+  <div class="qhead">
+    <span class="qt" id="qlabel">Identify the rhythm</span>
+    <span class="qn" id="qmeta"></span>
+  </div>
+  <div class="options" id="options"></div>
+  <div class="feedback" id="feedback" aria-live="polite"></div>
+
+  <!-- Shortcuts -->
+  <div class="keys">
+    <span class="kk">KEYS</span>
+    <span class="kchip"><b>1-4</b> answer</span>
+    <span class="kchip"><b>H</b> auscultate</span>
+    <span class="kchip"><b>F</b> freeze</span>
+    <span class="kchip"><b>M</b> mute</span>
+    <span class="kchip"><b>Enter</b> next</span>
+    <span class="kchip"><b>Esc</b> end session</span>
+  </div>
+</div>
+
+<!-- Overlay -->
+<div class="overlay hidden" id="overlay">
+  <div class="card">
+    <h1 id="ov-title">ECG Rhythm Trainer</h1>
+    <p class="sub" id="ov-sub"></p>
+    <div id="ov-body"></div>
+    <div class="start-note" id="startNote">First tap unlocks audio in your browser. After that every case plays its heart sound automatically - use Mute, Freeze or Replay any time.</div>
+    <button class="primary big" id="ov-btn" type="button">TAP TO START</button>
+    <button class="ghost" id="ov-btn2" type="button" style="display:none;">Keep Practising</button>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+
+  /* ============================================================
+     CONFIG
+     ============================================================ */
+  var SR = 250;                 /* trace sample rate, Hz (points/sec) */
+  var TRACE_SECONDS = 46;       /* rolling trace length */
+  var LEN = SR * TRACE_SECONDS;
+  var BEST_KEY = 'ecgRhythmTrainer.best.v2';
+  var MUTE_KEY = 'ecgRhythmTrainer.muted.v2';
+  var VOL_KEY = 'ecgRhythmTrainer.vol.v2';
+
+  /* ============================================================
+     SMALL UTILITIES
+     ============================================================ */
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function el(id) { return document.getElementById(id); }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+  /* ============================================================
+     GAME SFX (short UI feedback tones, Web Audio, no assets)
+     ============================================================ */
+  var Sfx = (function () {
+    var ctx = null, muted = false, master = null;
+    function ensure() {
+      if (ctx) return ctx;
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { ctx = new AC(); } catch (e) { ctx = null; }
+      if (ctx) {
+        master = ctx.createGain();
+        master.gain.value = 0.22;
+        master.connect(ctx.destination);
+      }
+      return ctx;
+    }
+    function tone(freq, when, dur, type, peak) {
+      if (!ctx || muted) return;
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type || 'sine';
+      o.frequency.setValueAtTime(freq, ctx.currentTime + when);
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + when);
+      g.gain.exponentialRampToValueAtTime(peak || 0.3, ctx.currentTime + when + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + when + dur);
+      o.connect(g); g.connect(master);
+      o.start(ctx.currentTime + when);
+      o.stop(ctx.currentTime + when + dur + 0.02);
+    }
+    return {
+      unlock: function () { var c = ensure(); if (c && c.state === 'suspended') c.resume(); },
+      ctx: function () { return ctx; },
+      master: function () { return master; },
+      correct: function () { tone(660, 0, 0.14, 'sine', 0.3); tone(990, 0.09, 0.18, 'sine', 0.22); },
+      wrong: function () { tone(220, 0, 0.20, 'sawtooth', 0.16); tone(160, 0.10, 0.24, 'sine', 0.16); },
+      click: function () { tone(520, 0, 0.04, 'triangle', 0.1); },
+      setMuted: function (m) { muted = !!m; },
+      isMuted: function () { return muted; }
+    };
+  })();
+
+  /* ============================================================
+     HEART-SOUND SYNTHESIS ENGINE
+     Pure DSP into a Float32Array, then looped through Web Audio.
+     Primitives: damped low thumps (S1/S2/S3), band-passed noise
+     bursts with shaped envelopes (murmurs), AM low sine (rumble),
+     short high-frequency transients (click / opening snap).
+     ============================================================ */
+  var AUDIO_SR = 22050;
+
+  function biquadBandpass(buffer, fc, q) {
+    var w0 = 2 * Math.PI * fc / AUDIO_SR;
+    var alpha = Math.sin(w0) / (2 * q);
+    var b0 = alpha, b1 = 0, b2 = -alpha;
+    var a0 = 1 + alpha, a1 = -2 * Math.cos(w0), a2 = 1 - alpha;
+    b0 /= a0; b1 /= a0; b2 /= a0; a1 /= a0; a2 /= a0;
+    var x1 = 0, x2 = 0, y1 = 0, y2 = 0, n, x, y;
+    for (n = 0; n < buffer.length; n++) {
+      x = buffer[n];
+      y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = x; y2 = y1; y1 = y;
+      buffer[n] = y;
+    }
+    return buffer;
+  }
+
+  function biquadLowpass(buffer, fc, q) {
+    var w0 = 2 * Math.PI * fc / AUDIO_SR;
+    var alpha = Math.sin(w0) / (2 * (q || 0.7));
+    var cosw = Math.cos(w0);
+    var b0 = (1 - cosw) / 2, b1 = 1 - cosw, b2 = (1 - cosw) / 2;
+    var a0 = 1 + alpha, a1 = -2 * cosw, a2 = 1 - alpha;
+    b0 /= a0; b1 /= a0; b2 /= a0; a1 /= a0; a2 /= a0;
+    var x1 = 0, x2 = 0, y1 = 0, y2 = 0, n, x, y;
+    for (n = 0; n < buffer.length; n++) {
+      x = buffer[n];
+      y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = x; y2 = y1; y1 = y;
+      buffer[n] = y;
+    }
+    return buffer;
+  }
+
+  /* envelope shapes over normalised 0..1 position */
+  function shapeAt(p, kind) {
+    if (p <= 0 || p >= 1) return 0;
+    if (kind === 'bell') return Math.pow(Math.sin(Math.PI * p), 1.35);
+    if (kind === 'plateau') {
+      var atk = 0.10, rel = 0.12;
+      if (p < atk) return p / atk;
+      if (p > 1 - rel) return (1 - p) / rel;
+      return 1;
+    }
+    if (kind === 'decresc') return Math.exp(-3.1 * p) * (p < 0.02 ? p / 0.02 : 1);
+    if (kind === 'cresc') return Math.pow(p, 1.6);
+    if (kind === 'ramp') {
+      if (p < 0.55) return 0.15 + 0.85 * (p / 0.55);
+      return 1 - 0.9 * ((p - 0.55) / 0.45);
+    }
+    if (kind === 'latecresc') return Math.pow(p, 2.2);
+    return Math.sin(Math.PI * p);
+  }
+
+  function addThump(buf, t, amp, f1, f2, dur, decay) {
+    var i0 = Math.floor(t * AUDIO_SR);
+    var n = Math.floor(dur * AUDIO_SR);
+    var k, s, e;
+    for (k = 0; k < n; k++) {
+      s = i0 + k;
+      if (s < 0 || s >= buf.length) continue;
+      e = Math.exp(-(k / AUDIO_SR) / (decay || 0.045));
+      var env = e * (k < 24 ? k / 24 : 1);
+      var v = Math.sin(2 * Math.PI * f1 * (k / AUDIO_SR)) * 0.62 +
+              Math.sin(2 * Math.PI * f2 * (k / AUDIO_SR)) * 0.34 +
+              Math.sin(2 * Math.PI * (f1 * 2.4) * (k / AUDIO_SR)) * 0.14;
+      buf[s] += v * env * amp;
+    }
+  }
+
+  function addNoise(buf, t0, t1, amp, fc, q, kind, blendLow) {
+    var n0 = Math.max(0, Math.floor(t0 * AUDIO_SR));
+    var n1 = Math.min(buf.length, Math.floor(t1 * AUDIO_SR));
+    var n = n1 - n0;
+    if (n <= 4) return;
+    var seg = new Float32Array(n), i;
+    var seed = 12345 + Math.floor(fc * 7);
+    for (i = 0; i < n; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      seg[i] = (seed / 0x3fffffff) - 1;
+    }
+    biquadBandpass(seg, fc, q || 0.9);
+    biquadBandpass(seg, fc, q || 0.9);
+    /* normalise so perception is driven by the envelope, not Q */
+    var mx = 0;
+    for (i = 0; i < n; i++) mx = Math.max(mx, Math.abs(seg[i]));
+    if (mx > 0.0001) for (i = 0; i < n; i++) seg[i] /= mx;
+    for (i = 0; i < n; i++) {
+      var p = i / n;
+      var env = shapeAt(p, kind);
+      var low = blendLow ? Math.sin(2 * Math.PI * 42 * (i / AUDIO_SR)) * 0.55 * env : 0;
+      buf[n0 + i] += (seg[i] * env + low) * amp;
+    }
+  }
+
+  function addRumble(buf, t0, t1, amp, fc, kind) {
+    var n0 = Math.max(0, Math.floor(t0 * AUDIO_SR));
+    var n1 = Math.min(buf.length, Math.floor(t1 * AUDIO_SR));
+    var n = n1 - n0, i;
+    if (n <= 4) return;
+    for (i = 0; i < n; i++) {
+      var p = i / n, env = shapeAt(p, kind);
+      var trem = 0.72 + 0.28 * Math.sin(2 * Math.PI * 29 * (i / AUDIO_SR));
+      var tt = i / AUDIO_SR;
+      var v = Math.sin(2 * Math.PI * fc * tt) * 0.7 +
+              Math.sin(2 * Math.PI * (fc * 2.02) * tt) * 0.22 +
+              Math.sin(2 * Math.PI * (fc * 1.49) * tt) * 0.14;
+      buf[n0 + i] += v * env * trem * amp;
+    }
+  }
+
+  function addClick(buf, t, amp, fc, dur) {
+    var n0 = Math.floor(t * AUDIO_SR), n = Math.floor((dur || 0.016) * AUDIO_SR), i;
+    var seg = new Float32Array(n), seed = 991;
+    for (i = 0; i < n; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      seg[i] = (seed / 0x3fffffff) - 1;
+    }
+    biquadBandpass(seg, fc, 1.5);
+    for (i = 0; i < n; i++) {
+      var env = Math.exp(-(i / AUDIO_SR) / (dur * 0.35 || 0.006));
+      var s = n0 + i;
+      if (s >= 0 && s < buf.length) buf[s] += seg[i] * env * amp;
+    }
+  }
+
+  function finishBuffer(buf, fadeSec) {
+    var f = Math.floor((fadeSec === undefined ? 0.012 : fadeSec) * AUDIO_SR), i, n = buf.length;
+    for (i = 0; i < f && i < n; i++) {
+      var g = i / f;
+      buf[i] *= g;
+      buf[n - 1 - i] *= g;
+    }
+    for (i = 0; i < n; i++) {
+      var x = buf[i];
+      buf[i] = Math.tanh(x * 1.62) * 0.92;
+    }
+    biquadLowpass(buf, 5200, 0.7);
+    return buf;
+  }
+
+  /* build one auscultation loop from a sound definition */
+  function buildSound(def) {
+    var beats = def.beats || 3;
+    var cycle = 60 / def.bpm;
+    var rr = def.rr || null;                 /* variable RR multipliers (irregular) */
+    var total = 0, i;
+    var spans = [];
+    for (i = 0; i < beats; i++) {
+      var c = cycle * (rr ? rr[i % rr.length] : 1);
+      spans.push({ at: total, cycle: c });
+      total += c;
+    }
+    var buf = new Float32Array(Math.ceil(total * AUDIO_SR));
+    for (i = 0; i < spans.length; i++) {
+      var s0 = spans[i].at, cyc = spans[i].cycle;
+      var sysLen = Math.min(0.34 * cyc, 0.30);
+      var s1 = s0 + 0.015;
+      var s2 = s1 + sysLen;
+      /* S1: low, slightly longer, softer than an idealised click */
+      addThump(buf, s1, def.s1 === undefined ? 0.85 : def.s1, 52, 78, 0.11, 0.038);
+      addNoise(buf, s1, s1 + 0.05, (def.s1 === undefined ? 0.85 : def.s1) * 0.24, 190, 0.8, 'decresc', false);
+      /* S2: higher pitched, shorter */
+      addThump(buf, s2, def.s2 === undefined ? 0.7 : def.s2, 66, 96, 0.085, 0.028);
+      addNoise(buf, s2, s2 + 0.04, (def.s2 === undefined ? 0.7 : def.s2) * 0.26, 320, 0.9, 'decresc', false);
+      if (def.extra) {
+        for (var e = 0; e < def.extra.length; e++) {
+          var x = def.extra[e];
+          var at = s0 + x.at * cyc;
+          if (x.type === 'click') addClick(buf, at, x.amp, x.fc, x.dur);
+          else if (x.type === 'snap') { addClick(buf, at, x.amp, x.fc, 0.03); addNoise(buf, at, at + 0.035, x.amp * 0.7, x.fc * 0.8, 1.1, 'decresc', false); }
+          else if (x.type === 's3') { addThump(buf, at, x.amp, 34, 52, 0.13, 0.05); }
+          else if (x.type === 'rumble') { addRumble(buf, at, at + x.len * cyc, x.amp, x.fc, x.shape || 'plateau'); }
+          else if (x.type === 'noise') { addNoise(buf, at, at + x.len * cyc, x.amp, x.fc, x.q || 1, x.shape || 'bell', x.low); }
+        }
+      }
+      if (def.murmur) {
+        for (var m = 0; m < def.murmur.length; m++) {
+          var mm = def.murmur[m];
+          var a = s0 + mm.from * cyc, b = s0 + mm.to * cyc;
+          if (mm.low) addRumble(buf, a, b, mm.amp, mm.fc, mm.shape);
+          else addNoise(buf, a, b, mm.amp, mm.fc, mm.q || 1.0, mm.shape, mm.low);
+        }
+      }
+    }
+    return finishBuffer(buf);
+  }
+  /* ============================================================
+     AUSCULTATION LIBRARY
+     Each entry describes the acoustic scene of one case:
+     S1/S2 placement, murmurs (phase, envelope, spectrum),
+     and extra transients (clicks, snaps, S3, rub components).
+     ============================================================ */
+  var AUSC = {
+    normal: {
+      label: 'Normal S1 & S2', site: 'Apex / lower left sternal edge, diaphragm',
+      bpm: 72, beats: 3, s1: 0.85, s2: 0.72
+    },
+    slowRegular: {
+      label: 'Slow regular S1 & S2', site: 'Apex, diaphragm',
+      bpm: 46, beats: 2, s1: 0.88, s2: 0.7
+    },
+    fastMild: {
+      label: 'Fast regular S1 & S2', site: 'Apex, diaphragm',
+      bpm: 126, beats: 4, s1: 0.8, s2: 0.66
+    },
+    fastVery: {
+      label: 'Very fast regular S1 & S2', site: 'Apex, diaphragm at held expiration',
+      bpm: 178, beats: 5, s1: 0.74, s2: 0.6
+    },
+    irregular: {
+      label: 'Irregular S1 & S2 (variable RR)', site: 'Apex, diaphragm',
+      bpm: 96, beats: 5, s1: 0.82, s2: 0.68, rr: [0.62, 1.22, 0.78, 1.34, 0.9]
+    },
+    regularThump: {
+      label: 'Regular fast thumps (2:1 conductance)', site: 'Lower left sternal edge',
+      bpm: 100, beats: 3, s1: 0.82, s2: 0.68
+    },
+    vt: {
+      label: 'Rapid regular wide-complex thumps', site: 'Apex - S1 intensity may vary',
+      bpm: 166, beats: 4, s1: 0.72, s2: 0.4
+    },
+    vf: {
+      label: 'Chaotic noise, no effective heart sounds', site: 'No organised sounds audible',
+      bpm: 150, beats: 6, s1: 0, s2: 0,
+      murmur: [
+        { from: 0.0, to: 1.0, amp: 0.5, fc: 120, q: 0.55, shape: 'bell', low: false },
+        { from: 0.05, to: 0.95, amp: 0.22, fc: 46, q: 1.2, shape: 'cresc', low: true }
+      ]
+    },
+    asystole: {
+      label: 'Near silence (no mechanical activity)', site: 'No heart sounds, no pulse',
+      bpm: 40, beats: 1, s1: 0, s2: 0,
+      murmur: [{ from: 0.0, to: 0.95, amp: 0.035, fc: 210, q: 0.6, shape: 'bell', low: false }]
+    },
+    pvc: {
+      label: 'Irregular thumps with a pause', site: 'Apex, diaphragm',
+      bpm: 84, beats: 4, s1: 0.86, s2: 0.55, rr: [0.58, 1.62, 1.0, 0.62]
+    },
+    ejection: {
+      label: 'Systolic ejection murmur (crescendo-decrescendo)', site: 'Right 2nd intercostal space (aortic)',
+      bpm: 78, beats: 3, s1: 0.82, s2: 0.6,
+      murmur: [{ from: 0.10, to: 0.335, amp: 0.66, fc: 430, q: 1.2, shape: 'bell', low: false }]
+    },
+    pansystolic: {
+      label: 'Pansystolic (holosystolic) murmur', site: 'Apex, radiating to axilla (mitral)',
+      bpm: 80, beats: 3, s1: 0.62, s2: 0.55,
+      murmur: [{ from: 0.015, to: 0.33, amp: 0.60, fc: 300, q: 0.95, shape: 'plateau', low: false }]
+    },
+    mvp: {
+      label: 'Late systolic murmur + mid-systolic click', site: 'Apex, diaphragm, standing',
+      bpm: 74, beats: 3, s1: 0.8, s2: 0.62,
+      extra: [{ type: 'click', at: 0.185, amp: 0.85, fc: 1700, dur: 0.02 }],
+      murmur: [{ from: 0.215, to: 0.345, amp: 0.62, fc: 520, q: 1.1, shape: 'latecresc', low: false }]
+    },
+    ar: {
+      label: 'Early diastolic decrescendo murmur', site: 'Left sternal edge, sitting forward, held expiration',
+      bpm: 82, beats: 3, s1: 0.84, s2: 0.78,
+      murmur: [{ from: 0.345, to: 0.63, amp: 0.5, fc: 1500, q: 1.25, shape: 'decresc', low: false }]
+    },
+    ms: {
+      label: 'Opening snap + mid-diastolic rumble', site: 'Apex, bell, lying left lateral',
+      bpm: 76, beats: 3, s1: 0.86, s2: 0.66,
+      extra: [
+        { type: 'snap', at: 0.395, amp: 0.5, fc: 620 },
+        { type: 'rumble', at: 0.43, len: 0.17, amp: 0.5, fc: 44, shape: 'bell' }
+      ]
+    },
+    pda: {
+      label: 'Continuous machinery murmur', site: 'Left infraclavicular area, below the clavicle',
+      bpm: 88, beats: 3, s1: 0.55, s2: 0.5,
+      murmur: [{ from: 0.02, to: 0.74, amp: 0.5, fc: 640, q: 0.85, shape: 'ramp', low: false }]
+    },
+    s3: {
+      label: 'S3 gallop (S1-S2-S3)', site: 'Apex, bell, left lateral position',
+      bpm: 96, beats: 3, s1: 0.86, s2: 0.6,
+      extra: [{ type: 's3', at: 0.47, amp: 0.52 }]
+    },
+    rub: {
+      label: 'Pericardial friction rub (3 components)', site: 'Left sternal edge, sitting forward',
+      bpm: 88, beats: 3, s1: 0.5, s2: 0.45,
+      extra: [
+        { type: 'noise', at: 0.10, len: 0.09, amp: 0.5, fc: 900, q: 0.7, shape: 'bell' },
+        { type: 'noise', at: 0.30, len: 0.08, amp: 0.45, fc: 1150, q: 0.7, shape: 'bell' },
+        { type: 'noise', at: 0.52, len: 0.10, amp: 0.38, fc: 760, q: 0.7, shape: 'bell' }
+      ]
+    }
+  };
+
+  /* ============================================================
+     AUSCULTATION CONTROLLER
+     ============================================================ */
+  var Ausc = (function () {
+    var ctx = null, gainNode = null, compNode = null, srcNode = null;
+    var cache = {};
+    var currentId = null, buffer = null, playing = false;
+    var startTime = 0, muted = false, volume = 0.9;
+    var DRIVE = 1.9;
+
+    function ensureCtx() {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!ctx) {
+        try { ctx = new AC(); } catch (e) { ctx = null; return null; }
+        gainNode = ctx.createGain();
+        gainNode.gain.value = muted ? 0 : volume;
+        compNode = null;
+        if (typeof ctx.createDynamicsCompressor === "function") {
+          try {
+            compNode = ctx.createDynamicsCompressor();
+            compNode.threshold.value = -16;
+            compNode.knee.value = 9;
+            compNode.ratio.value = 5;
+            compNode.attack.value = 0.002;
+            compNode.release.value = 0.25;
+            var makeup = ctx.createGain();
+            makeup.gain.value = 1.75;
+            gainNode.connect(compNode);
+            compNode.connect(makeup);
+            makeup.connect(ctx.destination);
+          } catch (eC) { compNode = null; }
+        }
+        if (!compNode) { try { gainNode.connect(ctx.destination); } catch (eD) {} }
+      }
+      if (ctx.state === "suspended") { try { ctx.resume(); } catch (e2) {} }
+      return ctx;
+    }
+
+    function loud(data) {
+      var out = new Float32Array(data.length);
+      for (var i = 0; i < data.length; i++) {
+        out[i] = Math.tanh(data[i] * DRIVE) * 0.985;
+      }
+      return out;
+    }
+
+    function getBuffer(id) {
+      if (cache[id]) return cache[id];
+      var def = AUSC[id];
+      if (!def || !ctx) return null;
+      var data = loud(buildSound(def));
+      var ab = ctx.createBuffer(1, data.length, AUDIO_SR);
+      if (ab.copyToChannel) ab.copyToChannel(data, 0);
+      else ab.getChannelData(0).set(data);
+      cache[id] = { buffer: ab, def: def };
+      return cache[id];
+    }
+
+    function stop() {
+      if (srcNode) {
+        try { srcNode.stop(); } catch (e) {}
+        try { srcNode.disconnect(); } catch (e2) {}
+        srcNode = null;
+      }
+      playing = false;
+    }
+
+    function play(id) {
+      if (!id) return false;
+      if (!ensureCtx()) return false;
+      stop();
+      currentId = id;
+      var entry = getBuffer(id);
+      if (!entry) return false;
+      buffer = entry.data;
+      try {
+        srcNode = ctx.createBufferSource();
+        srcNode.buffer = entry.buffer;
+        srcNode.loop = true;
+        srcNode.connect(gainNode);
+        srcNode.start(0);
+      } catch (e3) { srcNode = null; playing = false; return false; }
+      startTime = ctx.currentTime;
+      playing = true;
+      return true;
+    }
+
+    return {
+      unlock: function () { return !!ensureCtx(); },
+      resume: function () {
+        if (!ensureCtx()) return;
+        if (ctx.state === "suspended") { try { ctx.resume(); } catch (e) {} }
+      },
+      load: function (id) {
+        if (currentId !== id) { stop(); currentId = id; }
+        ensureCtx();
+        var entry = getBuffer(id);
+        buffer = entry ? entry.data : null;
+        return AUSC[id] || null;
+      },
+      play: play,
+      toggle: function (id) {
+        if (currentId === id && playing) { stop(); return false; }
+        return play(id);
+      },
+      stop: stop,
+      isPlaying: function () { return playing; },
+      current: function () { return currentId; },
+      setVolume: function (v) {
+        v = Math.max(0, Math.min(1, v));
+        volume = v;
+        if (gainNode) gainNode.gain.value = muted ? 0 : volume;
+      },
+      setMuted: function (m) {
+        muted = !!m;
+        if (gainNode) gainNode.gain.value = muted ? 0 : volume;
+      },
+      isMuted: function () { return muted; },
+      def: function (id) { return AUSC[id] || null; },
+      data: function () { return buffer; },
+      phase: function () {
+        if (!playing || !buffer || !ctx) return 0;
+        var dur = buffer.length / AUDIO_SR;
+        if (!dur) return 0;
+        var t = (ctx.currentTime - startTime) % dur;
+        if (t < 0) t = 0;
+        return t / dur;
+      },
+      duration: function () { return buffer ? buffer.length / AUDIO_SR : 0; }
+    };
+  })();
+  /* ============================================================
+     ECG WAVEFORM SYNTHESIS (positions in seconds, amplitude mV)
+     ============================================================ */
+  function newTrace() { return new Float32Array(LEN); }
+
+  function addGauss(buf, tSec, amp, wSec) {
+    var c = Math.round(tSec * SR);
+    var w = Math.max(0.9, wSec * SR);
+    var span = Math.ceil(w * 3.2), i, d;
+    for (i = c - span; i <= c + span; i++) {
+      if (i < 0 || i >= LEN) continue;
+      d = (i - c) / w;
+      buf[i] += amp * Math.exp(-0.5 * d * d);
+    }
+  }
+
+  /* one PQRST complex; t is the P-wave onset (or QRS onset if no P) */
+  function addPQRST(buf, t, o) {
+    o = o || {};
+    var pr = o.pr === undefined ? 0.16 : o.pr;
+    var hasP = o.hasP !== false;
+    var pAmp = o.pAmp === undefined ? 0.13 : o.pAmp;
+    var qAmp = o.qAmp === undefined ? -0.07 : o.qAmp;
+    var rAmp = o.rAmp === undefined ? 1.0 : o.rAmp;
+    var sAmp = o.sAmp === undefined ? -0.22 : o.sAmp;
+    var tAmp = o.tAmp === undefined ? 0.3 : o.tAmp;
+    var qrsW = o.qrsW === undefined ? 1 : o.qrsW;
+    var tShift = o.tShift === undefined ? 0.20 : o.tShift;
+    var pW = o.pW === undefined ? 0.026 : o.pW;
+    var qrsOn = t + (hasP ? pr : 0);
+
+    if (hasP) {
+      addGauss(buf, t + pW, pAmp, pW);
+      if (o.notchP) addGauss(buf, t + pW * 2.6, pAmp * 0.8, pW * 0.85);
+    }
+    if (qAmp) addGauss(buf, qrsOn - 0.012 * qrsW, qAmp, 0.008 * qrsW);
+    addGauss(buf, qrsOn, rAmp, 0.0095 * qrsW);
+    if (o.r2) addGauss(buf, qrsOn + 0.020 * qrsW, o.r2, 0.009 * qrsW);
+    if (sAmp) addGauss(buf, qrsOn + 0.026 * qrsW, sAmp, 0.010 * qrsW);
+    if (tAmp) addGauss(buf, qrsOn + tShift, tAmp, o.tW === undefined ? 0.052 : o.tW);
+  }
+
+  function addFibrillation(buf, from, to, amp) {
+    var i0 = Math.max(0, Math.floor(from * SR));
+    var i1 = Math.min(LEN, Math.floor(to * SR));
+    var f1 = 6.2, f2 = 9.7, f3 = 3.1, i, t;
+    for (i = i0; i < i1; i++) {
+      t = i / SR;
+      buf[i] += amp * (Math.sin(2 * Math.PI * f1 * t) * 0.5 +
+                       Math.sin(2 * Math.PI * f2 * t + 1.1) * 0.34 +
+                       Math.sin(2 * Math.PI * f3 * t + 2.3) * 0.28) *
+                (0.7 + 0.3 * Math.sin(2 * Math.PI * 0.23 * t));
+    }
+  }
+
+  /* sawtooth flutter waves, atrial rate fixed at 300/min */
+  function addFlutterWaves(buf, from, to, amp, ratio) {
+    var period = 60 / 300;
+    var i0 = Math.max(0, Math.floor(from * SR));
+    var i1 = Math.min(LEN, Math.floor(to * SR));
+    var i, t, p, v;
+    for (i = i0; i < i1; i++) {
+      t = i / SR;
+      p = (t % period) / period;
+      v = p < 0.62 ? (p / 0.62) * 2 - 1 : 1 - ((p - 0.62) / 0.38) * 2;
+      buf[i] += v * amp + Math.sin(2 * Math.PI * (60 / period / 3) * t) * amp * 0.12;
+    }
+  }
+
+  function addVFib(buf, from, to) {
+    var i0 = Math.max(0, Math.floor(from * SR));
+    var i1 = Math.min(LEN, Math.floor(to * SR));
+    var i, t, env;
+    for (i = i0; i < i1; i++) {
+      t = i / SR;
+      env = 0.55 + 0.45 * Math.sin(2 * Math.PI * 0.42 * t + 0.7);
+      buf[i] += env * (Math.sin(2 * Math.PI * 4.3 * t) * 0.9 +
+                       Math.sin(2 * Math.PI * 7.1 * t + 0.9) * 0.55 +
+                       Math.sin(2 * Math.PI * 11.3 * t + 2.1) * 0.3 +
+                       Math.sin(2 * Math.PI * 2.2 * t + 1.4) * 0.5);
+    }
+  }
+
+  function addWander(buf) {
+    var i, t;
+    for (i = 0; i < LEN; i++) {
+      t = i / SR;
+      buf[i] += Math.sin(2 * Math.PI * 0.17 * t) * 0.012 +
+                Math.sin(2 * Math.PI * 0.31 * t + 1.2) * 0.007;
+    }
+  }
+  /* ============================================================
+     RHYTHM LIBRARY: trace generator + full teaching content
+     ============================================================ */
+  var RHYTHMS = [
+
+  /* ---------------- 1. Normal Sinus Rhythm ---------------- */
+  {
+    id: 'nsr',
+    name: 'Normal Sinus Rhythm',
+    abbr: 'NSR',
+    murmur: 'normal',
+    build: function (buf) {
+      var rr = 60 / 72, t;
+      for (t = 0.3; t < TRACE_SECONDS - 0.6; t += rr) {
+        addPQRST(buf, t, { pr: 0.15, rAmp: 1.0, tAmp: 0.30 });
+      }
+      addWander(buf);
+      return 0.3;
+    },
+    teach: {
+      definition: 'The sinus node is the pacemaker and every impulse crosses the AV node normally, so each P wave is followed by a narrow QRS. This is the reference pattern that every other rhythm is compared against.',
+      rate: '60-100 bpm (most healthy adults 65-85 bpm).',
+      rhythm: 'Regular. The RR interval varies by less than 0.12 s (about half a large box) from beat to beat.',
+      pwaves: 'Present, upright in leads I, II and aVF, negative in aVR. One uniform P wave before every QRS, with a constant P-P interval.',
+      pr: '120-200 ms (3-5 small boxes), and identical on every beat.',
+      qrs: 'Narrow, 60-100 ms (less than 3 small boxes).',
+      keys: [
+        'A P wave precedes every QRS complex and a QRS follows every P wave.',
+        'P waves are upright and identical in shape from beat to beat.',
+        'PR interval is constant and between 3 and 5 small boxes.',
+        'Rate lies between 60 and 100 bpm, rhythm is regular.',
+        'QTc is under 440 ms in men and 460 ms in women; the T wave is concordant with the QRS.'
+      ],
+      fast: 'One P for one QRS, constant PR, rate in the 60s-90s, regular as a metronome. If you can march out equal RR intervals across the strip, sinus rhythm is your default answer.',
+      causes: [
+        'Normal physiology in a resting, healthy heart.',
+        'Confirms that the SA node, AV node and His-Purkinje system are all working in sequence.',
+        'Any deviation from this pattern (rate, P morphology, PR, QRS width) is the starting point for naming an arrhythmia.'
+      ],
+      site: 'Normal S1 and S2 at the apex: a low-pitched S1 from mitral/tricuspid closure, a sharper higher S2 from aortic/pulmonary closure, silence in systole and diastole.',
+      confuse: 'NSR demands a uniform P wave before every QRS with a constant PR. If P waves are missing, variable, or sawtoothed, the rhythm is not sinus no matter how regular the QRS looks.'
+    }
+  },
+
+  /* ---------------- 2. Sinus Bradycardia ---------------- */
+  {
+    id: 'brady',
+    name: 'Sinus Bradycardia',
+    abbr: 'Sinus Brady',
+    murmur: 'slowRegular',
+    build: function (buf) {
+      var rr = 60 / 44, t;
+      for (t = 0.4; t < TRACE_SECONDS - 0.7; t += rr) {
+        addPQRST(buf, t, { pr: 0.16, rAmp: 1.0, tAmp: 0.28 });
+      }
+      addWander(buf);
+      return 0.4;
+    },
+    teach: {
+      definition: 'Exactly the same electrical sequence as normal sinus rhythm, but the sinus node fires more slowly than 60 times per minute. Every P wave still conducts, so the only abnormal finding is the rate.',
+      rate: 'Below 60 bpm (typically 40-59 bpm in symptomatic patients).',
+      rhythm: 'Regular; RR intervals are constant and long (more than 5 large boxes at 25 mm/s).',
+      pwaves: 'Present and normal in shape, one before each QRS, with a constant P-P interval that is simply longer than usual.',
+      pr: '120-200 ms, unchanged.',
+      qrs: 'Narrow, 60-100 ms, unchanged.',
+      keys: [
+        'Rate under 60 bpm with normal P waves and a normal PR interval.',
+        'The RR interval exceeds 5 large boxes (1 second).',
+        'One P wave per QRS; no dropped beats, no blocked P waves.',
+        'Prolonged diastolic pause means a longer QT and a more prominent T-U segment.',
+        'Look for the cause in the clinical picture: trained athlete, vagal stimulus, or drug effect.'
+      ],
+      fast: 'Same strip as sinus rhythm, just stretched out: fewer than 5 QRS complexes in a 6-second rhythm strip means a rate under 50 bpm. Find the P, then count the boxes between R waves.',
+      causes: [
+        'Physiological: high vagal tone in endurance athletes, during sleep or vomiting.',
+        'Drugs: beta-blockers, calcium channel blockers, digoxin, amiodarone, opioids.',
+        'Hypothyroidism, hypothermia, raised intracranial pressure, inferior myocardial ischaemia.',
+        'Sick sinus syndrome in the elderly, which may alternate with tachyarrhythmias (tachy-brady).'
+      ],
+      site: 'Normal S1 and S2 at the apex but widely spaced. A long diastole makes S1 and S2 easy to separate and often produces a soft early diastolic flow murmur in young people.',
+      confuse: 'Bradycardia is defined by rate alone only when the P-QRS relationship stays normal. If P waves are absent, variable, or bear no fixed relation to the QRS (as in complete AV block or junctional escape), the diagnosis is not sinus bradycardia.'
+    }
+  },
+
+  /* ---------------- 3. Sinus Tachycardia ---------------- */
+  {
+    id: 'tachy',
+    name: 'Sinus Tachycardia',
+    abbr: 'Sinus Tachy',
+    murmur: 'fastMild',
+    build: function (buf) {
+      var rr = 60 / 128, t;
+      for (t = 0.15; t < TRACE_SECONDS - 0.5; t += rr) {
+        addPQRST(buf, t, { pr: 0.13, rAmp: 1.0, tAmp: 0.24, tShift: 0.17, tW: 0.045 });
+      }
+      addWander(buf);
+      return 0.15;
+    },
+    teach: {
+      definition: 'The sinus node fires faster than 100 times per minute in response to a physiological or pathological stimulus. The P-QRS sequence is intact; at very fast rates the P wave starts to merge with the preceding T wave.',
+      rate: '100-150 bpm; rarely above 160 at rest while the patient is awake and at rest.',
+      rhythm: 'Regular or minimally irregular (sinus arrhythmia may persist).',
+      pwaves: 'Present and sinus in origin (upright in II), but each P sits closer to the preceding T wave and may be partly buried when the rate exceeds 130.',
+      pr: '120-200 ms, often shortening slightly at faster rates but staying constant.',
+      qrs: 'Narrow, 60-100 ms.',
+      keys: [
+        'Rate above 100 bpm with a P wave before every QRS.',
+        'The P-P interval is regular and the P morphology is uniform.',
+        'At rates near 150 the P wave may be superimposed on the T wave, mimicking SVT.',
+        'Look for a cause: fever, pain, hypovolaemia, anaemia, thyrotoxicosis, sepsis, anxiety.',
+        'The rate should slow gradually rather than stop abruptly once the cause is treated.'
+      ],
+      fast: 'Fast but well organised: P, QRS, T repeated with equal spacing, and the P wave is still identifiable if you look inside the previous T wave. If it stops like a switch being flicked, think re-entrant SVT instead.',
+      causes: [
+        'Fever (rate rises about 10 bpm per degree Celsius), pain, anxiety, exertion.',
+        'Hypovolaemia, bleeding, sepsis, pulmonary embolism, anaemia.',
+        'Hyperthyroidism, phaeochromocytoma, caffeine, alcohol, nicotine.',
+        'Drugs: salbutamol, atropine, adrenaline, cocaine.'
+      ],
+      site: 'Fast regular S1 and S2 at the apex. At rates over 130 the diastolic filling time is short, so the sounds run together into a rapid tick-tock.',
+      confuse: 'Sinus tachycardia keeps a normal, uniform P wave for every QRS. SVT is usually faster (over 150), perfectly regular, with P waves hidden inside the QRS or T wave, and it starts and stops abruptly.'
+    }
+  },
+
+  /* ---------------- 4. Atrial Fibrillation ---------------- */
+  {
+    id: 'afib',
+    name: 'Atrial Fibrillation',
+    abbr: 'AFib',
+    murmur: 'irregular',
+    build: function (buf) {
+      var t = 0.15, rr;
+      while (t < TRACE_SECONDS - 0.6) {
+        rr = 0.42 + Math.random() * 0.46;
+        addPQRST(buf, t, { hasP: false, qrsW: 1, rAmp: 0.95, tAmp: 0.18, tShift: 0.19 });
+        t += rr;
+      }
+      addFibrillation(buf, 0, TRACE_SECONDS, 0.075);
+      addWander(buf);
+      return 0.15;
+    },
+    teach: {
+      definition: 'Chaotic, rapid depolarisation of the atria (350-600 impulses per minute) replaces coordinated atrial contraction. The AV node conducts only a random fraction of these impulses, so the ventricular rate is irregularly irregular and atrial kick is lost.',
+      rate: 'Atrial rate 350-600 per minute. Ventricular rate is variable: 60-100 when controlled, 100-160 when untreated, above 150 when rapid.',
+      rhythm: 'Irregularly irregular - no repeating RR pattern at all, even after a long rhythm strip.',
+      pwaves: 'Absent. Instead there is a fine or coarse undulating baseline (fibrillatory f waves) best seen in V1 and lead II.',
+      pr: 'Not measurable - there is no organised P wave to measure from.',
+      qrs: 'Narrow (60-100 ms) unless there is bundle branch block or aberration.',
+      keys: [
+        'Irregularly irregular RR intervals with no predictable pattern.',
+        'No distinct P waves anywhere on the strip; the baseline wobbles (f waves).',
+        'Narrow QRS complexes, each different in height because filling time varies.',
+        'A 10-second strip usually shows at least three clearly different RR intervals.',
+        'Loss of atrial kick lowers cardiac output and predisposes to left atrial thrombus and stroke.'
+      ],
+      fast: 'Two questions in order: Is there a P wave before each QRS? No. Are the RR intervals equal? No. Then it is AFib. The irregular irregularity plus absent P waves is the whole diagnosis.',
+      causes: [
+        'Hypertension, ischaemic heart disease, valvular disease (especially mitral stenosis), heart failure.',
+        'Hyperthyroidism, alcohol binge (holiday heart), obesity, obstructive sleep apnoea.',
+        'Post-cardiac surgery, pulmonary embolism, pneumonia, electrolyte disturbance.',
+        'Idiopathic or familial lone AF, especially in younger patients.'
+      ],
+      site: 'Irregular S1 and S2 at the apex with varying intensity - the distance between sounds changes from beat to beat and S1 loudness varies with filling time. No atrial sound is audible.',
+      confuse: 'AFib requires both absent P waves and an irregularly irregular ventricular response. A regular narrow-complex rhythm can never be AFib; repeated ectopic beats or sinus arrhythmia with visible P waves are commonly mistaken for it.'
+    }
+  },
+
+  /* ---------------- 5. Atrial Flutter ---------------- */
+  {
+    id: 'aflutter',
+    name: 'Atrial Flutter',
+    abbr: 'AFL',
+    murmur: 'regularThump',
+    build: function (buf) {
+      var rr = 0.60, t;
+      for (t = 0.2; t < TRACE_SECONDS - 0.6; t += rr) {
+        addPQRST(buf, t, { hasP: false, qrsW: 1, rAmp: 0.95, tAmp: 0.16, tShift: 0.18 });
+      }
+      addFlutterWaves(buf, 0, TRACE_SECONDS, 0.13, 3);
+      addWander(buf);
+      return 0.2;
+    },
+    teach: {
+      definition: 'A macro-re-entrant circuit in the right atrium (typically cavotricuspid isthmus dependent) fires at about 300 per minute. The AV node blocks a fixed proportion of impulses - usually 2:1 or 3:1 - so the ventricles beat at a fraction of the atrial rate.',
+      rate: 'Atrial 250-350 per minute (classic 300). Ventricular 150 with 2:1 block, 100 with 3:1 block, 75 with 4:1 block.',
+      rhythm: 'Regular when the conduction ratio is fixed; regularly irregular when the block varies (for example alternating 2:1 and 4:1).',
+      pwaves: 'No true P waves: continuous sawtooth F waves with no isoelectric baseline between them, best seen in II, III and aVF, often upright in V1.',
+      pr: 'Not measurable - the F waves are continuous and there is no discrete atrial deflection.',
+      qrs: 'Narrow, 60-100 ms, unless there is aberrancy or bundle branch block.',
+      keys: [
+        'Sawtooth baseline at about 300 per minute (one F wave per large box).',
+        'No flat isoelectric segment between atrial deflections - the baseline never settles.',
+        'Ventricular rate is usually a neat fraction of 300: 150, 100, or 75 bpm.',
+        'A ventricular rate of exactly 150 with narrow QRS should make you think 2:1 flutter.',
+        'Vagal manoeuvres or adenosine increase the block and unmask the sawtooth pattern.'
+      ],
+      fast: 'Count the sawteeth: 300 per minute is one per large box. Then look at the QRS rate - if the QRS rate is 150 you have 2:1 block, if 100 you have 3:1 block. Sawtooth plus a fixed ratio is flutter.',
+      causes: [
+        'Mitral or tricuspid valve disease, particularly mitral stenosis, and post-cardiac surgery.',
+        'Chronic obstructive pulmonary disease and pulmonary hypertension (right atrial strain).',
+        'Hyperthyroidism, alcohol, electrolyte disturbance, cardiomyopathy.',
+        'Often coexists with or degenerates into atrial fibrillation.'
+      ],
+      site: 'Regular, evenly spaced S1 and S2 at 100-150 bpm. No atrial sound; the flutter waves themselves are not audible.',
+      confuse: 'Flutter is organised, not chaotic: the atrial deflections are uniform sawteeth at a fixed rate, and the ventricular response is usually regular or regularly irregular. AFib has no uniform atrial waves and no predictable block ratio.'
+    }
+  },
+
+  /* ---------------- 6. Ventricular Tachycardia ---------------- */
+  {
+    id: 'vt',
+    name: 'Ventricular Tachycardia',
+    abbr: 'VT',
+    murmur: 'vt',
+    build: function (buf) {
+      var rr = 60 / 176, t;
+      for (t = 0.1; t < TRACE_SECONDS - 0.5; t += rr) {
+        addPQRST(buf, t, {
+          hasP: false, qrsW: 3.4, rAmp: 1.25, qAmp: -0.25, sAmp: -0.45,
+          tAmp: -0.34, tShift: 0.30, tW: 0.075
+        });
+      }
+      addWander(buf);
+      return 0.1;
+    },
+    teach: {
+      definition: 'A focus or re-entrant circuit below the AV node drives the ventricles directly at a rapid rate, bypassing the normal His-Purkinje activation. The result is a broad-complex tachycardia with dissociated atrial activity.',
+      rate: '100-250 bpm, most commonly 140-200 bpm.',
+      rhythm: 'Usually regular, with only minor beat-to-beat variation; slight irregularity favours polymorphic VT or degeneration to VF.',
+      pwaves: 'Often invisible. When visible, P waves march through independently of the QRS (AV dissociation) or conduct retrogradely after the QRS.',
+      pr: 'Not applicable - there is no conducted P wave.',
+      qrs: 'Wide, 120 ms or more (often 140-200 ms), monomorphic with a uniform bizarre shape, discordant ST-T segments.',
+      keys: [
+        'Rate over 100 bpm with wide QRS complexes (more than 3 small boxes).',
+        'Monomorphic complexes of identical shape beat after beat.',
+        'AV dissociation: independent P waves, with occasional capture or fusion beats.',
+        'Extreme axis deviation or a very wide QRS favours a ventricular origin.',
+        'Any wide-complex tachycardia is treated as VT until proven otherwise, especially with structural heart disease or a prior infarct.'
+      ],
+      fast: 'Fast, wide and regular equals VT until proven otherwise. Ask one question at the bedside: is the patient stable? Then look for a P wave that bears no relation to the QRS - AV dissociation confirms VT.',
+      causes: [
+        'Acute myocardial ischaemia or infarction, and scar-related re-entry after a previous infarct.',
+        'Cardiomyopathy (dilated, hypertrophic, arrhythmogenic right ventricular), myocarditis.',
+        'Hypokalaemia, hypomagnesaemia, acidosis, hypoxia, digoxin toxicity.',
+        'Prolonged QT with drugs or congenital syndromes predisposes to torsades de pointes, a polymorphic VT.'
+      ],
+      site: 'Rapid regular thumps without crisp valve closure: S1 intensity varies beat to beat because the atrium and ventricle contract out of sequence, and S2 is often soft.',
+      confuse: 'VT must be both fast and wide. A narrow-complex tachycardia is supraventricular by definition, and a wide complex at a normal rate may simply be bundle branch block or a paced rhythm.'
+    }
+  }
+  ,
+
+  /* ---------------- 7. Ventricular Fibrillation ---------------- */
+  {
+    id: 'vf',
+    name: 'Ventricular Fibrillation',
+    abbr: 'VF',
+    murmur: 'vf',
+    build: function (buf) {
+      addVFib(buf, 0, TRACE_SECONDS);
+      addWander(buf);
+      return 0;
+    },
+    teach: {
+      definition: 'Disorganised, chaotic electrical activity of the ventricular myocardium with no coordinated contraction. The heart is not pumping, so this is a cardiac arrest rhythm requiring immediate defibrillation and CPR.',
+      rate: 'No organised rate. The fibrillatory waveform wanders between roughly 300 and 600 undulations per minute.',
+      rhythm: 'Chaotic and completely irregular; no two complexes look alike and no RR interval can be measured.',
+      pwaves: 'Absent. No organised atrial activity is visible because no baseline or P wave can be identified.',
+      pr: 'Not measurable.',
+      qrs: 'No identifiable QRS complexes, no ST segment and no T wave - only a continuous irregular undulation.',
+      keys: [
+        'Chaotic, irregular waveforms of varying amplitude with no recognisable P, QRS or T.',
+        'Coarse VF has large amplitude waves; fine VF has small amplitude waves and can look almost flat.',
+        'Rate of the undulations is 300-600 per minute with continuously changing morphology.',
+        'Clinical check is mandatory: unresponsive patient, no pulse, no effective breathing.',
+        'Confirm the trace is genuine and not artefact before shocking - check leads and the patient.'
+      ],
+      fast: 'No QRS, no pulse, no consciousness. If the monitor shows a bag of worms and the patient is unresponsive with no central pulse, it is VF: start compressions and defibrillate.',
+      causes: [
+        'Acute myocardial infarction or ischaemia, especially the first hours of an anterior infarct.',
+        'Untreated ventricular tachycardia degenerating into VF.',
+        'Severe electrolyte disturbance (hypokalaemia, hyperkalaemia, hypomagnesaemia), acidosis, hypoxia.',
+        'Electrocution, drowning, hypothermia, drug overdose, cardiomyopathies and channelopathies.'
+      ],
+      site: 'No effective heart sounds: only a decaying chaotic noise as mechanical activity is lost. Absence of audible S1 and S2 alongside no pulse is the auscultatory signature.',
+      confuse: 'VF is not a rhythm with measurable intervals - any trace with clear QRS complexes, however fast, is organised electrical activity (VT or SVT) rather than VF, and care must be taken not to confuse artefact with fine VF.'
+    }
+  },
+
+  /* ---------------- 8. Asystole ---------------- */
+  {
+    id: 'asystole',
+    name: 'Asystole',
+    abbr: 'Asystole',
+    murmur: 'asystole',
+    build: function (buf) {
+      var i, t;
+      for (i = 0; i < LEN; i++) {
+        t = i / SR;
+        buf[i] = Math.sin(2 * Math.PI * 0.21 * t) * 0.018 +
+                 Math.sin(2 * Math.PI * 0.47 * t + 0.9) * 0.01 +
+                 Math.sin(2 * Math.PI * 17 * t) * 0.004;
+      }
+      return 0;
+    },
+    teach: {
+      definition: 'Complete absence of electrical activity in the ventricles, so there is no depolarisation, no contraction and no cardiac output. It is a cardiac arrest rhythm and is treated with CPR and adrenaline, not with a shock.',
+      rate: 'None. There is no electrical rate to measure.',
+      rhythm: 'No rhythm; a flat or almost flat line.',
+      pwaves: 'Absent - no atrial activity is visible.',
+      pr: 'Not measurable.',
+      qrs: 'Absent - no QRS complexes, ST segments or T waves.',
+      keys: [
+        'A flat line, or a line with only minor baseline drift and no QRS complexes.',
+        'No P waves, no QRS, no T waves anywhere on the strip.',
+        'Always check leads, gain and connections, and confirm in a second lead before accepting the diagnosis.',
+        'True asystole means no pulse, no breathing and no consciousness.',
+        'Very fine VF can masquerade as asystole - if in doubt, treat as fine VF per protocol and reassess.'
+      ],
+      fast: 'Flatline plus no pulse. Before you call it: is the lead attached, is the gain turned up, is there a second lead confirming? Then follow the non-shockable arrest algorithm.',
+      causes: [
+        'Profound hypoxia and prolonged cardiac arrest (the most common final rhythm after untreated VF).',
+        'Severe hyperkalaemia, acidosis, massive myocardial infarction.',
+        'Tension pneumothorax, cardiac tamponade, massive pulmonary embolism, exsanguination.',
+        'Hypothermia, drug overdose, electrocution; also a technical artefact from a disconnected lead.'
+      ],
+      site: 'Silence on auscultation - no S1, no S2, only room noise. Any audible heart sound excludes true asystole and means the trace is artefact or the rhythm is extremely low amplitude.',
+      confuse: 'Asystole has no deflections at all. Any organised complex - even a slow, wide escape beat - is not asystole; and a straight line with an attached, working lead in a patient with a pulse is artefact, not arrest.'
+    }
+  },
+
+  /* ---------------- 9. Premature Ventricular Contraction ---------------- */
+  {
+    id: 'pvc',
+    name: 'Premature Ventricular Contraction',
+    abbr: 'PVC',
+    murmur: 'pvc',
+    build: function (buf) {
+      var rr = 60 / 76, t = 0.25, n = 0;
+      while (t < TRACE_SECONDS - 0.9) {
+        addPQRST(buf, t, { pr: 0.15, rAmp: 0.95, tAmp: 0.27 });
+        t += rr; n++;
+        if (n % 3 === 0) {
+          /* early wide beat, then a compensatory pause */
+          var pv = t - 0.18;
+          addPQRST(buf, pv, {
+            hasP: false, qrsW: 3.0, rAmp: 1.15, qAmp: -0.2, sAmp: -0.5,
+            tAmp: -0.32, tShift: 0.28, tW: 0.07
+          });
+          t = pv + rr * 2;
+        }
+      }
+      addWander(buf);
+      return 0.25;
+    },
+    teach: {
+      definition: 'An ectopic focus in the ventricular myocardium fires early, before the next sinus impulse is due, producing a wide bizarre complex that is not preceded by a P wave. A full compensatory pause usually follows because the sinus node is not reset.',
+      rate: 'Not defined by its own rate; it occurs against an underlying rhythm (here sinus at about 75 bpm). Frequent PVCs may form bigeminy, trigeminy or runs of VT.',
+      rhythm: 'Irregular because of prematurity: a short RR before the ectopic beat, then a long pause after it.',
+      pwaves: 'No P wave before the PVC. The sinus P wave may be seen on time, buried in the PVC or its T wave.',
+      pr: 'Not measurable for the PVC; the preceding sinus beats keep a normal PR.',
+      qrs: 'Wide and bizarre, 120-200 ms, with a shape unlike the sinus complexes and a discordant T wave.',
+      keys: [
+        'Early beat that arrives before the next expected sinus complex.',
+        'Wide QRS (120 ms or more) with a morphology different from the sinus beats.',
+        'No preceding P wave, and a T wave pointing opposite to the main QRS deflection.',
+        'Compensatory pause: the interval around the PVC equals twice the normal RR interval.',
+        'Grade them: unifocal versus multifocal, isolated versus bigeminy, couplets or runs (three or more is VT).'
+      ],
+      fast: 'Find the ugly early beat: wide, no P wave in front of it, then a long pause that makes up the missing time. If the pause plus the short interval equals two normal RR intervals, it is a PVC.',
+      causes: [
+        'Common and often benign in healthy people (coffee, fatigue, stress, sleep deprivation).',
+        'Ischaemia, previous infarction with scar, cardiomyopathy, myocarditis.',
+        'Electrolyte imbalance (hypokalaemia, hypomagnesaemia), hypoxia, acidosis.',
+        'Drugs and stimulants: digoxin toxicity, tricyclics, cocaine, salbutamol, thyroid hormone excess.'
+      ],
+      site: 'The early beat produces an audible thump followed by a pause: S1 may be loud or soft depending on filling, and the pulse felt at the wrist is dropped during the compensatory pause.',
+      confuse: 'A PVC is defined by prematurity plus a wide, P-less complex with a compensatory pause. A wide complex at a regular rate is VT or bundle branch block, and a premature narrow complex with a P wave is a PAC, not a PVC.'
+    }
+  },
+
+  /* ---------------- 10. First-degree AV Block ---------------- */
+  {
+    id: 'avb1',
+    name: 'First-degree AV Block',
+    abbr: '1st deg AVB',
+    murmur: 'normal',
+    build: function (buf) {
+      var rr = 60 / 68, t;
+      for (t = 0.25; t < TRACE_SECONDS - 0.7; t += rr) {
+        addPQRST(buf, t, { pr: 0.32, rAmp: 1.0, tAmp: 0.28 });
+      }
+      addWander(buf);
+      return 0.25;
+    },
+    teach: {
+      definition: 'Every sinus impulse reaches the ventricles, but conduction through the AV node is slowed, so the PR interval is longer than normal. No beats are dropped, which is what separates it from second-degree block.',
+      rate: 'Determined by the sinus rate, typically 60-75 bpm here.',
+      rhythm: 'Regular; the P-P and R-R intervals are constant.',
+      pwaves: 'Present, upright and uniform, exactly one P wave per QRS.',
+      pr: 'Prolonged beyond 200 ms (more than one large box) and constant on every beat - the defining abnormality.',
+      qrs: 'Narrow, 60-100 ms (unless there is coexisting bundle branch block).',
+      keys: [
+        'PR interval longer than 5 small boxes (200 ms) on every beat.',
+        'PR is constant: the same delay repeats beat after beat.',
+        'Every P wave is followed by a QRS - no dropped beats.',
+        'The rest of the tracing (rate, QRS width, QT) is otherwise unremarkable.',
+        'Increasing PR with dropped beats would mean second-degree (Mobitz I) block instead.'
+      ],
+      fast: 'One P for one QRS, but the PR is dragged out past one large box. If nothing is dropped and the delay never changes, it is first-degree block - a conduction delay, not a rhythm disturbance.',
+      causes: [
+        'Increased vagal tone in athletes and during sleep (a normal variant).',
+        'Drugs that slow AV conduction: beta-blockers, calcium channel blockers, digoxin, amiodarone.',
+        'Inferior myocardial infarction, myocarditis, Lyme carditis.',
+        'Degenerative conduction system disease in the elderly, and hyperkalaemia.'
+      ],
+      site: 'Normal S1 and S2, but the long PR delays ventricular contraction so S1 may be softer than usual (the mitral leaflets have drifted partly closed before systole starts).',
+      confuse: 'First-degree block keeps a 1:1 P-to-QRS relationship with a constant, merely prolonged PR. If any P wave is not followed by a QRS, the block is second degree; if P and QRS are completely independent, it is third degree.'
+    }
+  },
+
+  /* ---------------- 11. Supraventricular Tachycardia ---------------- */
+  {
+    id: 'svt',
+    name: 'Supraventricular Tachycardia',
+    abbr: 'SVT',
+    murmur: 'fastVery',
+    build: function (buf) {
+      var rr = 60 / 190, t;
+      for (t = 0.1; t < TRACE_SECONDS - 0.4; t += rr) {
+        addPQRST(buf, t, {
+          hasP: false, qrsW: 1, rAmp: 0.92, tAmp: 0.14, tShift: 0.15, tW: 0.038, sAmp: -0.18
+        });
+        /* retrograde P buried at the end of the QRS */
+        addGauss(buf, t + 0.055, -0.09, 0.012);
+      }
+      addWander(buf);
+      return 0.1;
+    },
+    teach: {
+      definition: 'A re-entrant circuit above the ventricles (AVNRT or AVRT, sometimes atrial tachycardia) drives the heart very fast. Conduction down to the ventricles is normal, so the QRS stays narrow and the rhythm is machine-like in its regularity.',
+      rate: '150-220 bpm, typically around 180-200; AVRT tends to be slightly faster than AVNRT.',
+      rhythm: 'Perfectly regular - the RR interval does not vary by even one small box.',
+      pwaves: 'Usually hidden inside the QRS or at the end of it as a retrograde P (pseudo-R in V1 or pseudo-S in II). Not visible before the QRS.',
+      pr: 'Not measurable in AVNRT; in AVRT the PR is short when a delta wave is present during sinus rhythm.',
+      qrs: 'Narrow, under 120 ms, unless there is rate-related aberrancy or a pre-existing bundle branch block.',
+      keys: [
+        'Narrow-complex tachycardia faster than 150 bpm with a perfectly regular RR interval.',
+        'P waves are absent, buried in the QRS, or retrograde just after it.',
+        'Abrupt onset and offset ("switch on, switch off") rather than the gradual change of sinus tachycardia.',
+        'No visible sawtooth baseline and no irregularity, which separates it from flutter and AFib.',
+        'Vagal manoeuvres or adenosine terminate it by blocking the AV node within the circuit.'
+      ],
+      fast: 'Narrow, very fast, dead regular, no visible P waves. If the patient says it started suddenly while sitting still and the rate is over 150, think SVT and try a vagal manoeuvre.',
+      causes: [
+        'AV nodal re-entry (AVNRT) - the commonest cause, often in otherwise healthy young adults.',
+        'Atrioventricular re-entry via an accessory pathway (AVRT, Wolff-Parkinson-White syndrome).',
+        'Atrial tachycardia, including digoxin toxicity and post-surgical atrial scar.',
+        'Triggers: caffeine, alcohol, nicotine, stress, sleep deprivation, hyperthyroidism, stimulant drugs.'
+      ],
+      site: 'Very fast, perfectly regular S1 and S2. At rates near 180 the short diastole makes the sounds run together in a rapid tick, and S1 and S2 may fuse so that they are heard as a single click.',
+      confuse: 'SVT is narrow, extremely fast and utterly regular with no visible P waves. Sinus tachycardia shows P waves and speeds up gradually; atrial flutter shows sawteeth; VT is wide.'
+    }
+  }
+  ];
+
+  var RHYTHM_BY_ID = {};
+  (function () {
+    for (var i = 0; i < RHYTHMS.length; i++) RHYTHM_BY_ID[RHYTHMS[i].id] = RHYTHMS[i];
+  })();
+  /* ============================================================
+     DOM REFERENCES
+     ============================================================ */
+  var monitorEl = el('monitor');
+  var canvas = el('ecg');
+  var ctx = canvas.getContext('2d');
+  var env = el('env');
+  var ectx = env.getContext('2d');
+  var statScore = el('score'), statStreak = el('streak'), statAnswered = el('answered');
+  var statAcc = el('accuracy'), statBest = el('best');
+  var qMeta = el('qmeta'), optionsEl = el('options'), feedbackEl = el('feedback');
+  var frozenBadge = el('frozenBadge');
+  var muteBtn = el('mute'), endBtn = el('endBtn'), freezeBtn = el('freeze'), auscBtn = el('auscBtn');
+  var auscName = el('auscName'), auscSite = el('auscSite'), volInput = el('vol');
+  var libToggle = el('libToggle'), libCaret = el('libCaret'), libGrid = el('libGrid');
+  var overlay = el('overlay'), ovTitle = el('ov-title'), ovSub = el('ov-sub');
+  var ovBody = el('ov-body'), ovBtn = el('ov-btn'), ovBtn2 = el('ov-btn2');
+
+  var gridCanvas = document.createElement('canvas');
+  var gctx = gridCanvas.getContext('2d');
+
+  var cssW = 300, cssH = 200, dpr = 1, small = 7, PX_PER_SEC = 175, MV_PIX = 63, baseY = 110;
+
+  /* ============================================================
+     STATE
+     ============================================================ */
+  var state = {
+    phase: 'idle',
+    score: 0,
+    streak: 0,
+    best: 0,
+    qNum: 0,
+    answeredCount: 0,
+    correctCount: 0,
+    frozen: false,
+    buf: null,
+    scroll: 0,
+    correctId: null,
+    chosenId: null,
+    lastRhythmId: null,
+    queue: [],
+    stats: {}
+  };
+
+  function loadBest() {
+    try { var v = localStorage.getItem(BEST_KEY); if (v) state.best = parseInt(v, 10) || 0; } catch (e) {}
+  }
+  function saveBest() {
+    try { localStorage.setItem(BEST_KEY, String(state.best)); } catch (e) {}
+  }
+  function loadPrefs() {
+    try {
+      var m = localStorage.getItem(MUTE_KEY);
+      var v = localStorage.getItem(VOL_KEY);
+      var pct = v === null ? 90 : parseInt(v, 10);
+      if (isNaN(pct)) pct = 90;
+      pct = Math.max(0, Math.min(100, pct));
+      if (volInput) {
+        volInput.value = String(pct);
+        Ausc.setVolume(pct / 100);
+      }
+      if (m === '1') setMuted(true);
+    } catch (e) {}
+  }
+
+  /* ============================================================
+     CANVAS / GRID
+     ============================================================ */
+  function renderGrid() {
+    var w = Math.round(cssW), h = Math.round(cssH);
+    gridCanvas.width = Math.max(1, Math.round(w * dpr));
+    gridCanvas.height = Math.max(1, Math.round(h * dpr));
+    gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gctx.clearRect(0, 0, w, h);
+    gctx.fillStyle = '#FDFBF7';
+    gctx.fillRect(0, 0, w, h);
+    var smallPx = PX_PER_SEC * 0.04;
+    var bigPx = smallPx * 5;
+    var x, y;
+    gctx.strokeStyle = '#F6D5D5';
+    gctx.lineWidth = 0.6;
+    for (x = 0; x <= w; x += smallPx) {
+      gctx.beginPath(); gctx.moveTo(x, 0); gctx.lineTo(x, h); gctx.stroke();
+    }
+    for (y = 0; y <= h; y += smallPx) {
+      gctx.beginPath(); gctx.moveTo(0, y); gctx.lineTo(w, y); gctx.stroke();
+    }
+    gctx.strokeStyle = '#E9B4B4';
+    gctx.lineWidth = 1;
+    for (x = 0; x <= w; x += bigPx) {
+      gctx.beginPath(); gctx.moveTo(x, 0); gctx.lineTo(x, h); gctx.stroke();
+    }
+    for (y = 0; y <= h; y += bigPx) {
+      gctx.beginPath(); gctx.moveTo(0, y); gctx.lineTo(w, y); gctx.stroke();
+    }
+    /* calibration pulse, 1 mV / 0.2 s, bottom-left */
+    var pulseX = 8, pulseY = h - 14, pulseH = MV_PIX, pulseW = PX_PER_SEC * 0.2;
+    gctx.strokeStyle = 'rgba(18,70,58,0.45)';
+    gctx.lineWidth = 1.6;
+    gctx.beginPath();
+    gctx.moveTo(pulseX, pulseY);
+    gctx.lineTo(pulseX + 5, pulseY);
+    gctx.lineTo(pulseX + 5, pulseY - pulseH);
+    gctx.lineTo(pulseX + 5 + pulseW, pulseY - pulseH);
+    gctx.lineTo(pulseX + 5 + pulseW, pulseY);
+    gctx.lineTo(pulseX + 10 + pulseW, pulseY);
+    gctx.stroke();
+    gctx.fillStyle = 'rgba(18,70,58,0.5)';
+    gctx.font = '9px -apple-system, Helvetica, Arial';
+    gctx.fillText('1mV', pulseX + 8 + pulseW + 4, pulseY - pulseH + 9);
+  }
+
+  function resizeCanvas() {
+    var rect = monitorEl.getBoundingClientRect();
+    cssW = Math.max(220, Math.round(rect.width));
+    cssH = Math.max(140, Math.round(rect.height));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    small = cssW < 480 ? 6 : (cssW < 760 ? 7 : 8);
+    PX_PER_SEC = 25 * small;
+    MV_PIX = small * 8.6;
+    baseY = cssH * 0.58;
+    renderGrid();
+    var er = env.getBoundingClientRect();
+    var ew = Math.max(120, Math.round(er.width)), eh = 52;
+    env.width = Math.round(ew * dpr);
+    env.height = Math.round(eh * dpr);
+    ectx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  /* ============================================================
+     ECG DRAWING
+     ============================================================ */
+  var WINDOW_SEC = 11;
+
+  function sampleAt(tSec) {
+    var f = tSec * SR;
+    var i = Math.floor(f);
+    var frac = f - i;
+    if (i < 0 || i >= LEN - 1) return 0;
+    return state.buf[i] * (1 - frac) + state.buf[i + 1] * frac;
+  }
+
+  function drawTrace() {
+    ctx.clearRect(0, 0, cssW, cssH);
+    ctx.drawImage(gridCanvas, 0, 0, cssW, cssH);
+    if (!state.buf) return;
+
+    var t0 = state.scroll;
+    var stepPx = cssW > 700 ? 1 : 0.8;
+    var pts = [];
+    var x, t, v;
+    for (x = 0; x <= cssW; x += stepPx) {
+      t = t0 + x / PX_PER_SEC;
+      v = sampleAt(t);
+      pts.push([x, baseY - v * MV_PIX]);
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, cssW, cssH);
+    ctx.clip();
+
+    /* soft glow pass */
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.strokeStyle = 'rgba(18,70,58,0.14)';
+    ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    /* crisp pass */
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (var j = 1; j < pts.length; j++) ctx.lineTo(pts[j][0], pts[j][1]);
+    ctx.strokeStyle = '#12463A';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = 'rgba(18,70,58,0.32)';
+    ctx.shadowBlur = 4;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    /* leading dot */
+    var last = pts[pts.length - 1];
+    ctx.beginPath();
+    ctx.arc(last[0] - 1, last[1], 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#0E3B2F';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawEnvelope() {
+    var ew = env.width / dpr, eh = env.height / dpr;
+    ectx.clearRect(0, 0, ew, eh);
+    ectx.fillStyle = '#FFFDF9';
+    ectx.fillRect(0, 0, ew, eh);
+
+    var data = Ausc.data();
+    if (!data || !data.length) {
+      ectx.fillStyle = '#6B6357';
+      ectx.font = '10px -apple-system, Helvetica, Arial';
+      ectx.fillText('envelope appears when you press Auscultate', 8, eh / 2 + 3);
+      return;
+    }
+    var cols = Math.max(24, Math.floor(ew));
+    var per = data.length / cols;
+    var mid = eh / 2, i, c, s, e, peak, h;
+    ectx.fillStyle = Ausc.isPlaying() ? 'rgba(23,110,86,0.85)' : 'rgba(140,128,116,0.45)';
+    for (c = 0; c < cols; c++) {
+      s = Math.floor(c * per);
+      e = Math.min(data.length, Math.floor((c + 1) * per));
+      peak = 0;
+      for (i = s; i < e; i++) {
+        var a = data[i] < 0 ? -data[i] : data[i];
+        if (a > peak) peak = a;
+      }
+      h = Math.max(0.6, peak * (eh * 0.92));
+      ectx.fillRect(c, mid - h / 2, 1, h);
+    }
+    if (Ausc.isPlaying()) {
+      var p = Ausc.phase();
+      var px = p * ew;
+      ectx.strokeStyle = '#12795A';
+      ectx.lineWidth = 1.4;
+      ectx.beginPath();
+      ectx.moveTo(px, 2);
+      ectx.lineTo(px, eh - 2);
+      ectx.stroke();
+    }
+  }
+
+  /* ============================================================
+     HUD
+     ============================================================ */
+  function updateHud() {
+    statScore.textContent = state.score;
+    statStreak.textContent = state.streak;
+    statStreak.className = 'v' + (state.streak >= 3 ? ' hot' : '');
+    statAnswered.textContent = state.answeredCount;
+    statAcc.textContent = state.answeredCount
+      ? Math.round(state.correctCount / state.answeredCount * 100) + '%'
+      : '--';
+    statBest.textContent = state.best;
+    qMeta.textContent = state.qNum ? ('Q' + state.qNum + ' / unlimited') : '';
+  }
+
+  function resetSession() {
+    state.score = 0;
+    state.streak = 0;
+    state.qNum = 0;
+    state.answeredCount = 0;
+    state.correctCount = 0;
+    state.stats = {};
+    state.queue = [];
+    state.lastRhythmId = null;
+    updateHud();
+  }
+
+  function noteAnswer(rhythmId, correct) {
+    if (!state.stats[rhythmId]) state.stats[rhythmId] = { c: 0, w: 0 };
+    if (correct) state.stats[rhythmId].c++; else state.stats[rhythmId].w++;
+  }
+
+  function rankFor(answered, acc) {
+    if (answered >= 12 && acc >= 0.9) return { name: 'Cardiologist', note: 'Accurate across a wide range of rhythms. Move on to 12-lead interpretation and complex blocks.' };
+    if (answered >= 8 && acc >= 0.75) return { name: 'Resident', note: 'Solid recognition of the core rhythms. Work on the ones with the lowest bars in the list below.' };
+    if (answered >= 4 && acc >= 0.55) return { name: 'Intern', note: 'You are separating the main patterns. Slow down and check P waves, rate and QRS width in that order.' };
+    return { name: 'Beginner', note: 'Keep going: name the rate first, then look for P waves, then measure QRS width.' };
+  }
+  /* ============================================================
+     QUESTION FLOW
+     ============================================================ */
+  function pickRhythm() {
+    if (!state.queue.length) {
+      state.queue = [];
+      for (var i = 0; i < RHYTHMS.length; i++) state.queue.push(RHYTHMS[i]);
+      state.queue = shuffle(state.queue);
+      if (state.queue.length > 1 && state.queue[state.queue.length - 1].id === state.lastRhythmId) {
+        var tmp = state.queue[0];
+        state.queue[0] = state.queue[state.queue.length - 1];
+        state.queue[state.queue.length - 1] = tmp;
+      }
+    }
+    var r = state.queue.pop();
+    state.lastRhythmId = r.id;
+    return r;
+  }
+
+  function buildOptions(correct) {
+    var pool = [], i;
+    for (i = 0; i < RHYTHMS.length; i++) {
+      if (RHYTHMS[i].id !== correct.id) pool.push(RHYTHMS[i]);
+    }
+    pool = shuffle(pool);
+    var opts = pool.slice(0, 3);
+    opts.push(correct);
+    return shuffle(opts);
+  }
+
+  function renderOptions(opts) {
+    optionsEl.innerHTML = '';
+    for (var i = 0; i < opts.length; i++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'opt';
+      b.setAttribute('data-id', opts[i].id);
+      b.setAttribute('data-key', String(i + 1));
+      b.innerHTML = '<span class="key">' + (i + 1) + '</span>' + opts[i].name;
+      optionsEl.appendChild(b);
+    }
+  }
+
+  function markOptions(chosenId) {
+    var btns = optionsEl.querySelectorAll('.opt');
+    for (var i = 0; i < btns.length; i++) {
+      var id = btns[i].getAttribute('data-id');
+      btns[i].disabled = true;
+      if (id === state.correctId) btns[i].className = 'opt correct';
+      else if (id === chosenId) btns[i].className = 'opt wrong';
+      else btns[i].className = 'opt dimmed';
+    }
+  }
+
+  function nextQuestion() {
+    Ausc.stop();
+    state.phase = 'question';
+    state.qNum++;
+    state.frozen = false;
+    state.chosenId = null;
+    state.scroll = 0;
+    frozenBadge.style.display = 'none';
+    feedbackEl.innerHTML = '';
+    feedbackEl.className = 'feedback';
+
+    var rhythm = pickRhythm();
+    state.correctId = rhythm.id;
+    state.caseRhythm = rhythm.id;
+    state.caseSound = rhythm.murmur;
+    state.buf = newTrace();
+    rhythm.build(state.buf);
+
+    var optList = buildOptions(rhythm);
+    renderOptions(optList);
+
+    Ausc.load(rhythm.murmur);
+    updateFreezeUI();
+    updateAuscUI();
+    updateHud();
+    autoPlayCase();
+  }
+
+  /* ============================================================
+     ANSWER CARD
+     ============================================================ */
+/* ---- auscultation reference data: one entry per synthesised sound ---- */
+  var MURMUR_INFO = {
+    normal: {
+      type: "No murmur - normal heart sounds",
+      name: "Normal S1-S2, no murmur",
+      timing: "Systole then diastole in a regular 1:1 sequence, no added sounds",
+      site: "Apex (mitral area) and left sternal edge",
+      hear: "A crisp S1 from mitral and tricuspid closure, a crisp S2 from aortic and pulmonary closure, then silence until the next beat."
+    },
+    slowRegular: {
+      type: "No murmur - slow normal heart sounds",
+      name: "Normal S1-S2 at a slow rate (about 45 bpm)",
+      timing: "Regular S1-S2 with a long diastolic pause",
+      site: "Apex (mitral area)",
+      hear: "The same clean S1-S2 pair, separated by a conspicuously long quiet gap."
+    },
+    fastMild: {
+      type: "No murmur - fast normal heart sounds",
+      name: "Normal S1-S2 at a mildly fast rate (about 110 bpm)",
+      timing: "Regular S1-S2 with a shortened diastole",
+      site: "Apex (mitral area)",
+      hear: "S1 and S2 repeat quickly; diastole is short but the pair stays crisp and unmasked."
+    },
+    fastVery: {
+      type: "No murmur - very fast normal heart sounds",
+      name: "Normal S1-S2 at a very fast rate (about 190 bpm)",
+      timing: "Regular S1-S2, diastole almost abolished",
+      site: "Apex (mitral area)",
+      hear: "A rapid regular tick-tock of S1 and S2 with almost no pause between cycles."
+    },
+    irregular: {
+      type: "No murmur - irregular heart sounds",
+      name: "Irregularly irregular S1-S2, no murmur (a wave absent)",
+      timing: "Irregularly irregular, no fixed cycle length",
+      site: "Apex (mitral area)",
+      hear: "S1-S2 pairs at uneven intervals with varying loudness of S1; no systolic or diastolic murmur in between."
+    },
+    regularThump: {
+      type: "No murmur - regular heart sounds with a heavy S1",
+      name: "Regular S1-S2 with an accentuated first sound",
+      timing: "Regular, 1:1, no added sounds",
+      site: "Apex (mitral area)",
+      hear: "Each cycle opens with a heavy S1 thump followed by a softer S2; nothing extra in systole or diastole."
+    },
+    vt: {
+      type: "No organised heart sounds - mechanical silence",
+      name: "Ventricular tachycardia: rapid thumps, no true S1-S2",
+      timing: "Rapid and regular, systole and diastole indistinguishable",
+      site: "Apex poorly localised, sounds faint at any site",
+      hear: "Heavy rapid thumps at about 180 per minute; the normal crisp S1-S2 pair is lost and replaced by a monotonous knocking."
+    },
+    vf: {
+      type: "No organised heart sounds - cardiac arrest",
+      name: "Ventricular fibrillation: chaotic, no effective heart sounds",
+      timing: "Chaotic, no cardiac cycle at all",
+      site: "No discrete heart sounds at any auscultation site",
+      hear: "An irregular low-frequency rumble with no separable S1 or S2 - the sound of a heart that is not pumping."
+    },
+    asystole: {
+      type: "Silence - no heart sounds",
+      name: "Asystole: no heart sounds",
+      timing: "None - no mechanical cycle",
+      site: "Silence at every auscultation site",
+      hear: "Near silence with only a faint baseline hiss, exactly what mechanical standstill sounds like."
+    },
+    pvc: {
+      type: "No murmur - irregular with an ectopic beat",
+      name: "Irregular S1-S2 with a premature beat and compensatory pause",
+      timing: "Irregular: early beat followed by a longer pause",
+      site: "Apex (mitral area)",
+      hear: "A normal S1-S2 pair, then an early and slightly different beat, then a compensatory pause before the next normal pair."
+    },
+    ejection: {
+      type: "Systolic ejection murmur",
+      name: "Ejection systolic murmur of aortic stenosis",
+      timing: "Mid-systole, crescendo-decrescendo (diamond shaped)",
+      site: "2nd right intercostal space, radiating to the carotids",
+      hear: "A clean S1, then a rough diamond-shaped whoosh that peaks in mid-systole and stops before S2, then a soft S2."
+    },
+    pansystolic: {
+      type: "Holosystolic (pansystolic) murmur",
+      name: "Pansystolic murmur of mitral regurgitation",
+      timing: "Throughout systole, plateau (uniform) envelope",
+      site: "Apex, radiating to the axilla",
+      hear: "S1 runs straight into a steady plateau of noise that continues right up to S2 and blends into it."
+    },
+    mvp: {
+      type: "Late systolic murmur with a mid-systolic click",
+      name: "Late systolic murmur with mid-systolic click of mitral valve prolapse",
+      timing: "Click in mid-systole, then a crescendo murmur to S2",
+      site: "Apex (mitral area)",
+      hear: "S1, then a sharp mid-systolic click, then a rising late-systolic murmur that is cut off by S2."
+    },
+    ar: {
+      type: "Early diastolic decrescendo murmur",
+      name: "Early diastolic murmur of aortic regurgitation",
+      timing: "Starts with S2, decrescendo through early diastole",
+      site: "Left sternal edge 3rd-4th intercostal space, leaning forward in expiration",
+      hear: "A crisp S1-S2 pair followed immediately by a soft breathy high-pitched whoosh after S2 that fades away."
+    },
+    ms: {
+      type: "Mid-diastolic rumble",
+      name: "Mid-diastolic rumble with opening snap of mitral stenosis",
+      timing: "Opening snap after S2, then a low-pitched mid-diastolic rumble with presystolic accentuation",
+      site: "Apex with the bell, patient in the left lateral position",
+      hear: "S1-S2, then a sharp opening snap, then a low rumbling growl that swells again towards the next S1."
+    },
+    pda: {
+      type: "Continuous machinery murmur",
+      name: "Continuous machinery murmur of patent ductus arteriosus",
+      timing: "Continuous through systole and diastole, peaking around S2",
+      site: "Left infraclavicular area / 2nd left intercostal space",
+      hear: "A machinery-like hum that never stops: loudest around S2 and continuing on through diastole into the next systole."
+    },
+    s3: {
+      type: "Diastolic extra sound (gallop)",
+      name: "S3 gallop (ventricular filling sound)",
+      timing: "Early diastole, just after S2",
+      site: "Apex with the bell",
+      hear: "S1-S2 followed by a soft low-pitched extra thud in early diastole, giving a three-part gallop rhythm."
+    },
+    rub: {
+      type: "Pericardial friction rub",
+      name: "Pericardial friction rub",
+      timing: "To-and-fro through the whole cardiac cycle, not locked to S1 or S2",
+      site: "Left sternal edge, at end-expiration, sitting forward",
+      hear: "A scratchy leathery to-and-fro sound in both systole and diastole that does not resolve into clean heart sounds."
+    }
+  };
+
+  var CLINICAL_RH = {
+    nsr: "Normal sinus rhythm with normal heart sounds: no murmur is expected, and none is heard here.",
+    brady: "Bradycardia lengthens diastole, so a diastolic murmur would become longer and easier to hear; this case has none.",
+    tachy: "At fast rates diastole shortens, so a mid-diastolic rumble of mitral stenosis (audition it in the Sound Library) becomes compressed and easy to miss.",
+    afib: "Lost atrial kick plus an irregular ventricular response; atrial fibrillation commonly coexists with mitral stenosis, whose mid-diastolic rumble is the murmur to listen for in the Library.",
+    aflutter: "Flutter waves appear on the trace but are never heard; atrial flutter is classically driven by mitral stenosis, so a mid-diastolic rumble with opening snap is the murmur to know here.",
+    vt: "In VT mechanical output can be too poor to generate audible S1 and S2; a pulseless VT produces no effective heart sounds at all.",
+    vf: "VF gives no coordinated contraction, so there are no heart sounds - this is a cardiac arrest rhythm, not a murmur problem.",
+    asystole: "No electrical and no mechanical activity: silence on auscultation is the bedside confirmation of cardiac standstill.",
+    pvc: "An early beat with a compensatory pause; mitral valve prolapse, with its late systolic murmur and mid-systolic click, is a classic cause of frequent PVCs.",
+    avb1: "First-degree AV block is electrically silent - a long PR interval changes nothing on auscultation; calcific aortic stenosis, with its ejection systolic murmur, is a classic cause of AV block.",
+    svt: "A very fast regular rhythm; high-output states can unmask an early diastolic murmur of aortic regurgitation in the Library."
+  };
+
+  function soundInfo(id) {
+    return MURMUR_INFO[id] || MURMUR_INFO.normal;
+  }
+
+  function acRow(k, v) {
+    return '<div class="ac-row"><div class="ac-k">' + esc(k) + '</div>' +
+           '<div class="ac-v">' + esc(v) + '</div></div>';
+  }
+
+  
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function listHtml(arr) {
+    var out = '<ul class="fb-list">';
+    for (var i = 0; i < arr.length; i++) out += '<li>' + esc(arr[i]) + '</li>';
+    out += '</ul>';
+    return out;
+  }
+
+  function rowHtml(k, v) {
+    return '<div class="fb-cell"><div class="fk">' + esc(k) + '</div><div class="fv">' + esc(v) + '</div></div>';
+  }
+
+  function buildCard(rhythm, chosenId) {
+    var t = rhythm.teach;
+    var soundDef = AUSC[rhythm.murmur];
+    var html = '';
+    var headClass = 'good';
+    var headText = 'CORRECT';
+    var chosen = chosenId ? RHYTHM_BY_ID[chosenId] : null;
+
+    if (chosen && chosen.id !== rhythm.id) {
+      headClass = 'bad';
+      headText = 'NOT QUITE - here is the full answer';
+    }
+
+    html += '<div class="fb-head ' + headClass + '">' + esc(headText) + '</div>';
+    html += '<div class="fb-title">' + esc(rhythm.name) +
+            '<span class="abbr">' + esc(rhythm.abbr) + '</span></div>';
+    html += '<div class="fb-sec"><div class="fb-sec-k">Definition / mechanism</div>' +
+            '<div class="fb-def">' + esc(t.definition) + '</div></div>';
+
+    html += '<div class="fb-sec"><div class="fb-sec-k">Rate, rhythm and intervals</div><div class="fb-grid">' +
+            rowHtml('Rate', t.rate) +
+            rowHtml('Rhythm / regularity', t.rhythm) +
+            rowHtml('P waves', t.pwaves) +
+            rowHtml('PR interval', t.pr) +
+            rowHtml('QRS duration', t.qrs) +
+            '</div></div>';
+
+    html += '<div class="fb-sec"><div class="fb-sec-k">Key ECG features</div>' + listHtml(t.keys) + '</div>';
+    html += '<div class="fb-fast"><b>Recognise it fast:</b> ' + esc(t.fast) + '</div>';
+    html += '<div class="fb-sec"><div class="fb-sec-k">Common causes / clinical significance</div>' +
+            listHtml(t.causes) + '</div>';
+
+    var info = soundInfo(rhythm.murmur);
+    if (rhythm.id === 'avb1') {
+      info = {
+        type: info.type,
+        name: 'Normal S1-S2, no murmur (S1 may soften when the PR interval is very long)',
+        timing: info.timing, site: info.site, hear: info.hear
+      };
+    }
+    var clinical = CLINICAL_RH[rhythm.id] || t.site;
+    html += '<div class="fb-sec fb-ausc"><div class="fb-sec-k">Auscultation - what this case sounds like</div>' +
+            '<div class="ac-head"><span class="ac-name">' + esc(info.name) + '</span>' +
+            '<span class="ac-tag">' + esc(info.type) + '</span></div>' +
+            '<div class="ac-grid">' +
+            acRow('Murmur type', info.type) +
+            acRow('Murmur name', info.name) +
+            acRow('Timing', info.timing) +
+            acRow('Best heard at', info.site) +
+            acRow('What you are hearing', info.hear) +
+            acRow('Link to this rhythm', clinical) +
+            '</div>' +
+            '<div class="ac-note"><b>At the bedside:</b> ' + esc(t.site) + '</div></div>';
+
+    if (chosen && chosen.id !== rhythm.id) {
+      var ct = chosen.teach;
+      html += '<div class="fb-sec">';
+      html += '<div class="fb-sec-k" style="color:var(--danger);">Why your answer (' +
+              esc(chosen.name) + ') is not this trace</div>';
+      html += '<div class="cmp-wrap"><table class="cmp">';
+      html += '<tr><th>Feature</th><th>' + esc(rhythm.abbr) + ' (correct)</th><th>' +
+              esc(chosen.abbr) + ' (your pick)</th></tr>';
+      html += '<tr><td>Rate</td><td class="correct-col">' + esc(t.rate) + '</td><td class="wrong-col">' + esc(ct.rate) + '</td></tr>';
+      html += '<tr><td>Regularity</td><td class="correct-col">' + esc(t.rhythm) + '</td><td class="wrong-col">' + esc(ct.rhythm) + '</td></tr>';
+      html += '<tr><td>P waves</td><td class="correct-col">' + esc(t.pwaves) + '</td><td class="wrong-col">' + esc(ct.pwaves) + '</td></tr>';
+      html += '<tr><td>PR interval</td><td class="correct-col">' + esc(t.pr) + '</td><td class="wrong-col">' + esc(ct.pr) + '</td></tr>';
+      html += '<tr><td>QRS duration</td><td class="correct-col">' + esc(t.qrs) + '</td><td class="wrong-col">' + esc(ct.qrs) + '</td></tr>';
+      html += '</table></div>';
+      html += '<div class="fb-def">' + esc(chosen.teach.confuse) + '</div>';
+      html += '</div>';
+    }
+
+    html += '<button class="next-btn" type="button" id="nextBtn">Next question (Enter)</button>';
+    html += '<div class="hint" style="margin-top:7px;text-align:center;">Unlimited practice - the session only ends when you press End Session.</div>';
+    return html;
+  }
+
+  function reveal(rhythm, chosenId) {
+    state.phase = 'revealed';
+    state.answeredCount++;
+    var correct = chosenId === rhythm.id;
+    if (correct) {
+      state.correctCount++;
+      state.streak++;
+      var bonus = Math.min(state.streak - 1, 4) * 25;
+      var gained = 100 + bonus;
+      state.score += gained;
+      if (state.score > state.best) { state.best = state.score; saveBest(); }
+      noteAnswer(rhythm.id, true);
+      Sfx.correct();
+    } else {
+      state.streak = 0;
+      noteAnswer(rhythm.id, false);
+      Sfx.wrong();
+    }
+    markOptions(chosenId);
+    feedbackEl.className = 'feedback show';
+    feedbackEl.innerHTML = buildCard(rhythm, chosenId);
+    var nb = el('nextBtn');
+    if (nb) nb.addEventListener('click', nextQuestion);
+
+    var sd = AUSC[rhythm.murmur];
+    auscName.textContent = sd.label + ' (this case)';
+    auscSite.textContent = sd.site;
+    updateHud();
+  }
+
+  function onAnswer(chosenId) {
+    if (state.phase !== 'question') return;
+    state.chosenId = chosenId;
+    reveal(RHYTHM_BY_ID[state.correctId], chosenId);
+  }
+
+  /* ============================================================
+     SESSION SUMMARY
+     ============================================================ */
+  function showSummary() {
+    var acc = state.answeredCount ? state.correctCount / state.answeredCount : 0;
+    var rank = rankFor(state.answeredCount, acc);
+    ovTitle.textContent = 'Session Summary';
+    ovSub.textContent = state.answeredCount
+      ? 'You worked through ' + state.answeredCount + ' case' + (state.answeredCount === 1 ? '' : 's') + '. Nothing here is a fail state - it is a map of what to study next.'
+      : 'No cases answered yet in this session.';
+
+    var body = '';
+    body += '<div class="grid2">' +
+            '<div class="cell"><div class="ck">ANSWERED</div><div class="cv">' + state.answeredCount + '</div></div>' +
+            '<div class="cell"><div class="ck">CORRECT</div><div class="cv">' + state.correctCount + '</div></div>' +
+            '<div class="cell"><div class="ck">ACCURACY</div><div class="cv">' + (state.answeredCount ? Math.round(acc * 100) + '%' : '--') + '</div></div>' +
+            '<div class="cell"><div class="ck">SCORE</div><div class="cv">' + state.score + '</div></div>' +
+            '</div>';
+
+    body += '<div class="rank"><div class="rk">LEVEL</div>' +
+            '<div class="rv">' + esc(rank.name) + '</div>' +
+            '<div class="rn">' + esc(rank.note) + '</div></div>';
+
+    var rows = [], i, r, st, tot, pct;
+    for (i = 0; i < RHYTHMS.length; i++) {
+      r = RHYTHMS[i];
+      st = state.stats[r.id] || { c: 0, w: 0 };
+      tot = st.c + st.w;
+      rows.push({ name: r.name, abbr: r.abbr, c: st.c, w: st.w, tot: tot, pct: tot ? st.c / tot : -1 });
+    }
+    rows.sort(function (a, b) { return b.tot - a.tot || (a.pct - b.pct); });
+
+    body += '<div class="mastery"><div class="fb-sec-k">Mastery by rhythm - correct / seen</div>';
+    for (i = 0; i < rows.length; i++) {
+      var p = rows[i].pct;
+      var barW = p < 0 ? 0 : Math.round(p * 100);
+      var col = p < 0 ? '#E7E1D6' : (p >= 0.75 ? 'linear-gradient(90deg,#28A07C,#12795A)' : (p >= 0.5 ? 'linear-gradient(90deg,#D8B25C,#B98A2A)' : 'linear-gradient(90deg,#C98A54,#B23A44)'));
+      body += '<div class="m-row">' +
+              '<div class="m-name">' + esc(rows[i].name) + '</div>' +
+              '<div class="m-bar"><div class="m-fill" style="width:' + barW + '%;background:' + col + ';"></div></div>' +
+              '<div class="m-num">' + (rows[i].tot ? esc(rows[i].c + '/' + rows[i].tot) : '-') + '</div>' +
+              '</div>';
+    }
+    body += '</div>';
+    body += '<p class="sub" style="margin-top:12px;">Rhythms you have not met yet stay blank until they appear. The session never ends on its own - reopen this summary any time with END SESSION or Esc.</p>';
+
+    ovBody.innerHTML = body;
+    ovBtn.textContent = 'Keep practising';
+    ovBtn2.textContent = 'Reset session';
+    ovBtn2.style.display = 'block';
+    var sn2 = el('startNote'); if (sn2) sn2.style.display = 'none';
+    overlay.className = 'overlay';
+  }
+
+  function showStart() {
+    ovTitle.textContent = 'ECG Rhythm Trainer';
+    ovSub.textContent = 'Eleven rhythms, eighteen synthesised heart sounds, unlimited practice. No timer, no lives.';
+    ovBody.innerHTML =
+      '<ul class="start-list">' +
+      '<li><b>Listen first.</b> Every case plays its own heart sound as soon as the case opens.</li>' +
+      '<li><b>Then read the trace</b> and pick the rhythm. Answering never ends the session.</li>' +
+      '<li><b>Mute</b> (M) silences everything, <b>Freeze</b> (F) holds the trace, <b>H</b> replays the sound.</li>' +
+      '<li><b>Enter</b> moves to the next case, <b>Esc</b> opens the session summary.</li>' +
+      '</ul>';
+    ovBtn.textContent = 'TAP TO START';
+    ovBtn2.style.display = 'none';
+    var sn = el('startNote'); if (sn) sn.style.display = 'block';
+    overlay.className = 'overlay';
+  }
+
+  function hideSummary() {
+    overlay.className = 'overlay hidden';
+    if (state.phase === 'idle') { nextQuestion(); return; }
+    /* resuming a live question: the case sound restarts on this user gesture */
+    if (state.phase === 'question' && !Ausc.isMuted() && !Ausc.isPlaying() && state.caseSound) {
+      autoPlayCase();
+    }
+  }
+
+  /* ============================================================
+     AUSCULTATION / SOUND UI
+     ============================================================ */
+  function toggleAusc() {
+    var id = state.caseSound || Ausc.current();
+    if (!id) return;
+    if (Ausc.isPlaying()) { Ausc.stop(); updateAuscUI(); return; }
+    if (Ausc.isMuted()) setMuted(false);
+    Ausc.play(id);
+    updateAuscUI();
+  }
+
+  /* ---- sound library: let the learner audition every synthesised sound ---- */
+  var LIB_ORDER = ['normal', 'ejection', 'pansystolic', 'mvp', 'ar', 'ms', 'pda',
+    's3', 'rub', 'irregular', 'regularThump', 'slowRegular', 'fastMild', 'fastVery',
+    'vt', 'vf', 'asystole', 'pvc'];
+
+  function renderLib() {
+    if (!libGrid) return;
+    libGrid.innerHTML = '';
+    for (var i = 0; i < LIB_ORDER.length; i++) {
+      var id = LIB_ORDER[i], def = AUSC[id];
+      if (!def) continue;
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lib-btn';
+      b.setAttribute('data-snd', id);
+      var t1 = document.createElement('span');
+      t1.className = 'lb-id';
+      t1.textContent = id;
+      var t2 = document.createElement('span');
+      t2.className = 'lb-tx';
+      t2.textContent = def.label;
+      b.appendChild(t1);
+      b.appendChild(t2);
+      libGrid.appendChild(b);
+    }
+  }
+
+  function syncLibBtns() {
+    if (!libGrid) return;
+    var kids = libGrid.children || [], cur = Ausc.current(), on = Ausc.isPlaying();
+    for (var i = 0; i < kids.length; i++) {
+      var k = kids[i];
+      var hit = on && cur && k.getAttribute && k.getAttribute('data-snd') === cur;
+      k.className = hit ? 'lib-btn on' : 'lib-btn';
+    }
+  }
+
+  function playLib(id) {
+    if (!AUSC[id]) return;
+    if (Ausc.current() === id && Ausc.isPlaying()) {
+      Ausc.stop();
+      updateAuscUI();
+      return;
+    }
+    Ausc.load(id);
+    if (Ausc.isMuted()) setMuted(false);
+    Ausc.play(id);
+    if (auscName) auscName.textContent = AUSC[id].label;
+    updateAuscUI(id);
+  }
+
+  function toggleLib() {
+    var hidden = libGrid.className.indexOf('hidden') !== -1;
+    libGrid.className = hidden ? 'lib-grid' : 'lib-grid hidden';
+    libCaret.textContent = hidden ? '-' : '+';
+  }
+
+  function setMuted(v) {
+    Ausc.setMuted(v);
+    try { localStorage.setItem(MUTE_KEY, v ? '1' : '0'); } catch (e) {}
+    if (v) Ausc.stop();
+    updateMuteUI();
+    updateAuscUI();
+    if (!v && state.phase === 'question') autoPlayCase();
+  }
+
+  function toggleMute() {
+    setMuted(!Ausc.isMuted());
+  }
+
+  function toggleFreeze() {
+    if (state.phase !== 'question') return;
+    state.frozen = !state.frozen;
+    frozenBadge.style.display = state.frozen ? 'inline-block' : 'none';
+    updateFreezeUI();
+  }
+
+  /* ============================================================
+     MAIN LOOP
+     ============================================================ */
+  var lastT = 0, envAcc = 0;
+
+  function loop(now) {
+    var t = now || 0;
+    var dt = lastT ? (t - lastT) / 1000 : 0;
+    lastT = t;
+    if (dt > 0.08) dt = 0.08;
+    if (dt < 0) dt = 0;
+
+    if (state.phase === 'question' && overlay.className.indexOf('hidden') !== -1) {
+      if (!state.frozen) {
+        state.scroll += dt;
+        var maxScroll = TRACE_SECONDS - WINDOW_SEC;
+        if (state.scroll > maxScroll) state.scroll = maxScroll;
+      }
+    }
+
+    drawTrace();
+    envAcc += dt;
+    if (Ausc.isPlaying() || envAcc > 0.12) {
+      drawEnvelope();
+      if (!Ausc.isPlaying()) envAcc = 0;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ============================================================
+     EVENT BINDING
+     ============================================================ */
+  optionsEl.addEventListener('click', function (e) {
+    var node = e.target;
+    while (node && node !== optionsEl && !node.getAttribute('data-id')) node = node.parentNode;
+    if (!node || node === optionsEl) return;
+    onAnswer(node.getAttribute('data-id'));
+  });
+
+  auscBtn.addEventListener('click', toggleAusc);
+  if (libToggle) libToggle.addEventListener('click', toggleLib);
+  if (libGrid) libGrid.addEventListener('click', function (ev) {
+    var node = ev.target;
+    while (node && node !== libGrid) {
+      if (node.getAttribute && node.getAttribute('data-snd')) {
+        playLib(node.getAttribute('data-snd'));
+        return;
+      }
+      node = node.parentNode;
+    }
+  });
+  freezeBtn.addEventListener('click', toggleFreeze);
+  muteBtn.addEventListener('click', toggleMute);
+  endBtn.addEventListener('click', function () { Ausc.stop(); showSummary(); });
+  ovBtn.addEventListener('click', hideSummary);
+  ovBtn2.addEventListener('click', function () {
+    Ausc.stop();
+    resetSession();
+    overlay.className = 'overlay hidden';
+    nextQuestion();
+  });
+
+  if (volInput) {
+    volInput.addEventListener('input', function () {
+      var v = parseInt(volInput.value, 10) || 0;
+      Ausc.setVolume(v / 100);
+      try { localStorage.setItem(VOL_KEY, String(v)); } catch (e) {}
+    });
+  }
+
+  document.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k === 'Escape') {
+      e.preventDefault();
+      if (overlay.className.indexOf('hidden') === -1) hideSummary();
+      else { Ausc.stop(); showSummary(); }
+      return;
+    }
+    if (overlay.className.indexOf('hidden') === -1) {
+      if (k === 'Enter') { e.preventDefault(); hideSummary(); }
+      return;
+    }
+    if (k >= '1' && k <= '4') {
+      e.preventDefault();
+      var btns = optionsEl.querySelectorAll('.opt');
+      var idx = parseInt(k, 10) - 1;
+      if (btns[idx]) onAnswer(btns[idx].getAttribute('data-id'));
+      return;
+    }
+    var low = (k || '').toLowerCase();
+    if (low === 'h') { e.preventDefault(); toggleAusc(); return; }
+    if (low === 'f') { e.preventDefault(); toggleFreeze(); return; }
+    if (low === 'm') { e.preventDefault(); toggleMute(); return; }
+    if (k === 'Enter') {
+      e.preventDefault();
+      if (state.phase === 'revealed') nextQuestion();
+    }
+  });
+
+  window.addEventListener('resize', function () {
+    resizeCanvas();
+    drawTrace();
+    drawEnvelope();
+  });
+
+  /* ============================================================
+     INIT
+     ============================================================ */
+  function init() {
+    loadBest();
+    loadPrefs();
+    renderLib();
+    updateHud();
+    resizeCanvas();
+    requestAnimationFrame(loop);
+    nextQuestion();
+    showStart();
+    setTimeout(function () { resizeCanvas(); }, 60);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+  /* ============================================================
+     CONTROL BAR UI / AUTOPLAY
+     ============================================================ */
+  function iconPath(key) {
+    var P = {
+      sound: '<path d="M4 9h3l4-4v14l-4-4H4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+      mute: '<path d="M4 9h3l4-4v14l-4-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+      pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',
+      play: '<path d="M8 5l11 7-11 7z"/>',
+      stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>'
+    };
+    return P[key] || P.play;
+  }
+
+
+  function setCtl(btn, iconKey, label, cls) {
+    if (!btn) return;
+    btn.innerHTML = '<svg class="ctl-ico" viewBox="0 0 24 24" aria-hidden="true">' +
+      iconPath(iconKey) + '</svg><span class="ctl-lb">' + label + '</span>';
+    btn.className = 'ctl-btn' + (cls ? ' ' + cls : '');
+  }
+
+  function updateMuteUI() {
+    var m = Ausc.isMuted();
+    if (muteBtn) {
+      setCtl(muteBtn, m ? 'mute' : 'sound', m ? 'Muted' : 'Sound On', m ? 'is-off' : 'is-on');
+      muteBtn.setAttribute('aria-pressed', m ? 'true' : 'false');
+      muteBtn.title = m ? 'Unmute (M)' : 'Mute (M)';
+    }
+  }
+
+  function updateFreezeUI() {
+    if (!freezeBtn) return;
+    if (state.frozen) setCtl(freezeBtn, 'play', 'Frozen', 'is-frozen');
+    else setCtl(freezeBtn, 'pause', 'Freeze', '');
+    freezeBtn.setAttribute('aria-pressed', state.frozen ? 'true' : 'false');
+    freezeBtn.title = state.frozen ? 'Resume trace (F)' : 'Freeze trace (F)';
+  }
+
+  function updateAuscUI(overrideId) {
+    var sid = overrideId || state.caseSound;
+    var info = soundInfo(sid);
+    var playing = Ausc.isPlaying();
+    var muted = Ausc.isMuted();
+
+    if (auscBtn) {
+      if (playing) setCtl(auscBtn, 'stop', 'Stop', 'is-on');
+      else setCtl(auscBtn, 'play', 'Replay', muted ? 'is-muted' : '');
+      auscBtn.title = 'Play or stop this case sound (H)';
+    }
+
+    var live, type;
+    if (muted) { live = 'Muted - no sound'; type = 'Press Mute to unmute'; }
+    else if (playing) { live = 'Now playing: ' + info.name; type = info.type; }
+    else { live = 'Ready: ' + info.name; type = info.type; }
+
+    var nn = el('auscNowName'); if (nn) nn.textContent = live;
+    var nt = el('auscNowType'); if (nt) nt.textContent = type;
+
+    if (auscName) auscName.textContent = muted ? 'Muted' : info.name;
+    if (auscSite) auscSite.textContent = info.type + ' - ' + info.site;
+
+    var tg = el('auscTags');
+    if (tg) {
+      tg.innerHTML = '<span class="tag name">' + esc(info.name) + '</span>' +
+        '<span class="tag">' + esc(info.type) + '</span>';
+    }
+    syncLibBtns();
+    if (typeof drawEnvelope === 'function') drawEnvelope();
+  }
+
+  function autoPlayCase() {
+    if (Ausc.isMuted()) { updateAuscUI(); return false; }
+    var ok = Ausc.play(state.caseSound);
+    updateAuscUI();
+    return ok;
+  }
+
+  function unlockAudio() {
+    Ausc.resume();
+  }
+
+  document.addEventListener('pointerdown', unlockAudio, true);
+  document.addEventListener('touchstart', unlockAudio, true);
+  document.addEventListener('keydown', unlockAudio, true);
+  document.addEventListener('click', unlockAudio, true);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    Ausc.resume();
+    if (!Ausc.isMuted() && state.phase === 'question' && !Ausc.isPlaying() && state.caseSound) {
+      autoPlayCase();
+    }
+  });
+
+  function initCtlUI() {
+    updateMuteUI();
+    updateFreezeUI();
+    updateAuscUI();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initCtlUI);
+  } else {
+    initCtlUI();
+  }
+
+})();
+</script>
+</body>
+</html>
